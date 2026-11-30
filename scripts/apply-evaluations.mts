@@ -19,6 +19,17 @@ const Item = z.object({
   risks: z.array(z.string()),
   forgeRole: z.enum(["lead", "partner", "either"]),
   roleRationale: z.string(),
+  /** Facts read from the notice, filled in only where the listing left them blank. */
+  facts: z.object({
+    closeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    awardFloor: z.number().positive().nullable().optional(),
+    awardCeiling: z.number().positive().nullable().optional(),
+    estimatedFunding: z.number().positive().nullable().optional(),
+    expectedAwards: z.number().positive().nullable().optional(),
+    costSharing: z.boolean().nullable().optional(),
+    eligibility: z.string().max(3000).nullable().optional(),
+    submission: z.string().max(1500).nullable().optional(),
+  }).optional(),
 });
 
 const file = process.argv[2];
@@ -32,8 +43,18 @@ for (const [i, entry] of (Array.isArray(raw) ? raw : []).entries()) {
   if (!parsed.success) { problems.push(`#${i} (${entry?.id ?? "no id"}): ${parsed.error.issues.map((x) => `${x.path.join(".")} ${x.message}`).join("; ")}`); continue; }
   const o = await getOpportunity(parsed.data.id);
   if (!o) { problems.push(`#${i}: no opportunity ${parsed.data.id}`); continue; }
-  const { id: _id, ...ev } = parsed.data;
+  const { id: _id, facts, ...ev } = parsed.data;
   o.evaluation = { ...ev, tier: tierFor(ev.score), model: "Claude (scheduled daily scan)", evaluatedAt: now };
+  o.reevaluate = null;
+  if (facts) {
+    const filled: Record<string, unknown> = {};
+    if (facts.closeDate && !o.closeDate) { o.closeDate = new Date(`${facts.closeDate}T23:59:00Z`).toISOString(); filled.closeDate = facts.closeDate; }
+    for (const k of ["awardFloor", "awardCeiling", "estimatedFunding", "expectedAwards"] as const) if (facts[k] && o[k] == null) { o[k] = facts[k]!; filled[k] = facts[k]; }
+    if (typeof facts.costSharing === "boolean" && o.costSharing == null) { o.costSharing = facts.costSharing; filled.costSharing = facts.costSharing; }
+    if (facts.eligibility && !o.eligibilityText) { o.eligibilityText = facts.eligibility; filled.eligibility = true; }
+    if (facts.submission) filled.submission = facts.submission;
+    o.noticeFacts = Object.keys(filled).length ? { ...filled, at: now } : o.noticeFacts ?? null;
+  }
   updates.push(o);
 }
 await upsertOpportunities(updates);

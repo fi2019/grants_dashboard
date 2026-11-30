@@ -4,7 +4,7 @@ import type { CriterionResult, Opportunity, Screening } from "../types";
 type ScreenInput = Pick<
   Opportunity,
   "title" | "description" | "eligibilityText" | "costSharing" | "closeDate" | "agency"
->;
+> & { noticeText?: string | null };
 
 /**
  * Topic signals from the Forge profile. Weights are a starting point; tune them
@@ -51,8 +51,21 @@ const BLOCKERS: { reason: string; pattern: RegExp }[] = [
   { reason: "Invitation only", pattern: /by invitation only|invitation[- ]only|invited applicants only/i },
 ];
 
+/** Listing text plus the opening of the notice (where the program description usually is): used for topic signals. */
 function textOf(o: ScreenInput): string {
-  return [o.title, o.description, o.eligibilityText].filter(Boolean).join("\n");
+  return [o.title, o.description, o.eligibilityText, o.noticeText?.slice(0, 8000)].filter(Boolean).join("\n");
+}
+
+/** Listing text plus the whole notice: used for requirements (cost share, indirect costs, invitation only). */
+function fullTextOf(o: ScreenInput): string {
+  return [o.title, o.description, o.eligibilityText, o.noticeText].filter(Boolean).join("\n");
+}
+
+/** The eligibility section of a notice, when the listing itself doesn't state eligibility. */
+export function eligibilityFromNotice(notice: string | null | undefined): string {
+  const t = String(notice ?? "");
+  const m = t.match(/eligib(le|ility)\s+(applicants|information|entities|organizations|criteria)/i) ?? t.match(/who (may|can|is eligible to) apply/i);
+  return m?.index === undefined ? "" : t.slice(m.index, m.index + 3000);
 }
 
 function firstMatch(text: string, pattern: RegExp): string | null {
@@ -63,12 +76,13 @@ function firstMatch(text: string, pattern: RegExp): string | null {
 }
 
 export function evaluateCriteria(o: ScreenInput): CriterionResult[] {
-  const text = textOf(o);
-  const elig = o.eligibilityText ?? "";
+  const text = fullTextOf(o);
+  const elig = [o.eligibilityText ?? "", eligibilityFromNotice(o.noticeText)].join("\n");
 
   const nonprofitOk =
     /nonprofits?( organizations)?|501\s*\(c\)\s*\(3\)|unrestricted/i;
-  const leadBlocked = LEAD_RESTRICTIONS.find((b) => b.pattern.test(b.titleOnly ? o.title : text));
+  const leadText = [o.title, o.description, elig].filter(Boolean).join("\n");
+  const leadBlocked = LEAD_RESTRICTIONS.find((b) => b.pattern.test(b.titleOnly ? o.title : leadText));
   const label = "Forge can lead";
   const lead: CriterionResult = leadBlocked
     ? { id: "lead_eligible", label, status: "fail", evidence: `${leadBlocked.reason}. Forge can still join as a partner or subrecipient.` }
@@ -124,12 +138,12 @@ export function screen(o: ScreenInput): Screening {
     if (c.status === "fail" && c.id !== "lead_eligible") score -= 10;
   }
 
-  const blockers = BLOCKERS.filter((b) => b.pattern.test(text)).map((b) => b.reason);
+  const blockers = BLOCKERS.filter((b) => b.pattern.test(fullTextOf(o))).map((b) => b.reason);
   const leadCrit = criteria[0];
   const leadRole: Screening["leadRole"] = leadCrit.status === "pass" ? "lead" : leadCrit.status === "fail" ? "partner" : "unclear";
   const warnings: string[] = [];
   if (isImplausibleDeadline(o.closeDate)) warnings.push("Deadline is more than 5 years out; likely placeholder data in the source.");
-  if (!o.description) warnings.push("No description in the listing; scoring used the title only.");
+  if (!o.description && !o.noticeText) warnings.push("No description in the listing; scoring used the title only.");
 
   return {
     preScore: Math.max(0, Math.min(100, score)),

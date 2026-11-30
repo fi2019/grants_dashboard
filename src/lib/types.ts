@@ -133,6 +133,25 @@ export interface Opportunity {
   screening: Screening | null;
   evaluation: Evaluation | null;
 
+  /** Notice documents found for this listing (NOFO, solicitation, templates), from attachments and linked pages. */
+  documents?: NoticeDoc[];
+  /** Text read from the notice documents (NOFO first), trimmed; used for screening, scoring and categories. */
+  noticeText?: string | null;
+  /** When the scan last looked for notice documents. */
+  noticeCheckedAt?: string | null;
+  /** Hints from the source for finding the notice (attachments and links); not shown. */
+  noticeHints?: NoticeHints | null;
+  /** The same opportunity found under another listing or source (kept here instead of a duplicate entry). */
+  alsoListedAt?: AlsoListed[];
+  /** Source revision marker, to notice when a listing is modified. */
+  sourceRevision?: string | null;
+  /** What changed in the source listing on the latest refresh, newest first. */
+  changes?: { at: string; what: string }[];
+  /** Set when the listing or its notice changed enough that Claude should score it again. */
+  reevaluate?: string | null;
+  /** Facts Claude read from the notice documents and filled in where the listing left them blank. */
+  noticeFacts?: Record<string, unknown> | null;
+
   /** Forge's own decision tracking. */
   stage: Stage;
   /** Internal go/no-go review date (ISO). Defaults to closeDate minus internalReviewLeadDays. */
@@ -140,4 +159,35 @@ export interface Opportunity {
   owner: string | null;
   notes: string;
   updatedAt: string;
+}
+
+/** A notice document (NOFO, solicitation, template) found for a listing. */
+export interface NoticeDoc {
+  name: string;
+  url: string;
+  kind: "pdf" | "docx" | "html" | "text" | "other";
+  /** notice = the NOFO or solicitation itself; template/form = application materials; other = anything else. */
+  role: "notice" | "template" | "form" | "other";
+  /** How it was found: an attachment on the listing, a link from the listing, or a link on a linked page. */
+  from: "attachment" | "link" | "page";
+  pages?: number | null;
+  /** Characters of text read (0 when not downloaded, e.g. templates). */
+  chars: number;
+  fetchedAt: string;
+  error?: string;
+}
+
+export interface NoticeHints {
+  attachments: { name: string; url: string; description?: string; folder?: string }[];
+  links: string[];
+}
+
+export interface AlsoListed {
+  source: string;
+  id: string;
+  url: string | null;
+  number: string | null;
+  title: string;
+  reason: string;
+  seenAt: string;
 }

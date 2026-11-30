@@ -11,12 +11,23 @@ import json, sys, os
 src = sys.argv[1] if len(sys.argv) > 1 else ("data/opportunities.json" if os.path.exists("data/opportunities.json") else "data/seed.json")
 out = sys.argv[2] if len(sys.argv) > 2 else "hosted"
 db = json.load(open(src))
+os.makedirs(out, exist_ok=True)
+import datetime
+def page_id(store_id, source):
+    return ("gg-" if source == "grants.gov" else source.split("-")[0] + "-") + store_id.split(":", 1)[1]
+now = datetime.datetime.now(datetime.timezone.utc)
+def is_open(o):
+    c = o.get("closeDate")
+    try:
+        return o.get("status") != "closed" and (not c or datetime.datetime.fromisoformat(c.replace("Z", "+00:00")) >= now - datetime.timedelta(days=1))
+    except ValueError:
+        return True
 rows = []
 for o in db["opportunities"]:
     sc = o.get("screening") or {}
     rows.append(dict(
         # Page ids: "gg-361238" for Grants.gov (kept for existing decisions and ratings), "dhs-F2026074886" for the DHS forecast.
-        id=("gg-" if o["source"] == "grants.gov" else o["source"].split("-")[0] + "-") + o["id"].split(":", 1)[1], source=o["source"], url=o["sourceUrl"], number=o["number"], title=o["title"], agency=o["agency"],
+        id=page_id(o["id"], o["source"]), source=o["source"], url=o["sourceUrl"], number=o["number"], title=o["title"], agency=o["agency"],
         agencyCode=o["agencyCode"], description=(o["description"] or "")[:3500] or None,
         eligibility=(o["eligibilityText"] or "")[:2500] or None, costSharing=o["costSharing"], awardFloor=o["awardFloor"],
         awardCeiling=o["awardCeiling"], estimatedFunding=o["estimatedFunding"], expectedAwards=o["expectedAwards"],
@@ -25,7 +36,13 @@ for o in db["opportunities"]:
         criteria=[{k: c[k] for k in ("id", "label", "status", "evidence")} for c in sc.get("criteria", [])],
         blockers=sc.get("blockers", []), warnings=sc.get("warnings", []),
         leadRole=sc.get("leadRole", "unclear"), leadReason=sc.get("leadReason", ""),
-        assistanceListings=o.get("assistanceListings") or [], pastAwards=o.get("pastAwards"), mechanisms=o.get("mechanisms") or [], evaluation=o["evaluation"], defaultStage=o["stage"]))
+        assistanceListings=o.get("assistanceListings") or [], pastAwards=o.get("pastAwards"), mechanisms=o.get("mechanisms") or [], evaluation=o["evaluation"], defaultStage=o["stage"],
+        # Notice documents the scan found and read (NOFO, solicitation, templates), and an excerpt of the notice for open listings.
+        documents=[{k: d.get(k) for k in ("name", "url", "kind", "role", "from", "pages", "chars", "error")} for d in (o.get("documents") or [])][:12],
+        noticeExcerpt=(o.get("noticeText") or "")[:4000] or None if is_open(o) else None,
+        noticeChecked=o.get("noticeCheckedAt"),
+        alsoListedAt=[dict(a, pageId=page_id(a["id"], a["source"]) if ":" in a.get("id", "") else None) for a in (o.get("alsoListedAt") or [])],
+        changes=(o.get("changes") or [])[:5], noticeFacts=o.get("noticeFacts"), reevaluate=o.get("reevaluate")))
 with open(os.path.join(out, "opportunities.json"), "w") as f:
     f.write("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in rows) + "\n]\n")
 scan = db.get("lastScan") or {}

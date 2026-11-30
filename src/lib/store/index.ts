@@ -28,6 +28,20 @@ export interface ScanLog {
   evaluated: number;
   bySource: Record<string, number>;
   errors: string[];
+  /** Listings found again under another source or number and linked instead of added. */
+  duplicatesLinked?: number;
+  /** Notice documents (NOFO, solicitation) read this run. */
+  noticesRead?: number;
+  /** Stored open listings re-checked at their source. */
+  refreshed?: number;
+  /** Stored listings whose deadline, amounts, eligibility, status or attachments changed. */
+  changed?: number;
+  /** Listings marked closed (deadline passed). */
+  closed?: number;
+  /** Listings waiting for Claude to score again because they changed. */
+  reevaluate?: number;
+  /** Scanned listings that match an opportunity the team added by hand (written onto that record by the session). */
+  manualMatches?: unknown[];
 }
 
 let writeQueue: Promise<void> = Promise.resolve();

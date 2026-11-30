@@ -32,6 +32,9 @@ from `data/seed.json` unless that file is missing from the page.
 Export the team's keywords: ArtifactData `list` of `keywords` and `profile` with
 `out_dir: $W/kw` (ignore files that don't end in `.json`).
 
+Export the team's own opportunity records (added by hand, looked up, or imported), for duplicate checks:
+ArtifactData `list` of `manual` with `out_dir: $W/man` and `query.limit` 1000 (page with `cursor` until done).
+
 Export Forge's own documents: ArtifactData `list` of `forgeDocs` with `out_dir: $W/fd`
 (capability statements, decks, narratives, press releases; each has `docType`, `name`,
 `summary` and an `excerpt` of the text).
@@ -39,10 +42,46 @@ Export Forge's own documents: ArtifactData `list` of `forgeDocs` with `out_dir: 
 ## 2. Scan
 
 ```bash
-npm run scan -- --max-evaluations 0 --keywords $W/kw/keywords
+npm run scan -- --max-evaluations 0 --keywords $W/kw/keywords --manual $W/man/manual --matches $W/matches.json
 ```
 
-Keep the JSON it prints (fetched, new, errors).
+Keep the JSON it prints. What the scan now does, in order:
+
+1. **Fetch** every source (Grants.gov keyword searches and agency sweeps, the DHS forecast).
+2. **Skip duplicates.** A listing is the same opportunity as one already stored, or one the team added,
+   when it has the same notice number (ignoring case, spaces and dashes), shares a specific notice document
+   or page, or has a near-identical title from the same agency with the same deadline. Different notice
+   numbers or different deadlines are never merged (yearly repeats stay separate). A duplicate is linked to
+   the existing record (`alsoListedAt`, and blank fields filled in) instead of being added. Matches with the
+   team's records are written to `$W/matches.json` for step 2b.
+3. **Read the notice.** For new listings (best pre-scores first, up to 40), it downloads notice-like
+   attachments (NOFO, solicitation, BAA, call), follows the listing's "full announcement" link and any links
+   in its description, and keeps following links that look like the notice (a PDF or Word file, NOFO wording,
+   or the listing's number) up to two pages deep, until it has read the notice itself. Text is read straight
+   from the PDF, Word file or web page. Templates and forms are listed, not downloaded.
+4. **Screen** with the notice text: requirements (cost share, indirect costs, eligibility, invitation only)
+   from the whole notice; topic fit from the listing and the opening of the notice.
+5. **Keep stored listings current.** Every open Grants.gov listing is re-checked at the source (up to 400):
+   deadline, award amounts, cost sharing, eligibility and description changes, new attachments. Changes are
+   recorded on the listing (`changes`) and anything material marks it for re-scoring (`reevaluate`).
+   Status follows today's search results, and listings past their deadline are marked closed. Older open
+   listings that never had their notice read get it now (up to 15 a run, best fits first).
+6. **Re-screen everything** stored, so roles, checks, blockers and funding types follow the latest rules
+   and notice text.
+
+## 2b. Write matches onto the team's records
+
+For each entry in `$W/matches.json` (`manualId`, `reason`, `listing`): ArtifactData `get` `manual/<manualId>`,
+then `update` it pinned with `if_version`:
+
+- add `listing` to `alsoListedAt` as `{source, id, url: listing.sourceUrl, number, title, reason, seenAt: now}`
+  (skip if that `id` is already there);
+- fill only fields that are empty on the record: `url` (listing.sourceUrl), `closeDate` (first 10 characters),
+  `awardFloor`, `awardCeiling`, `documents` (listing.documents), and `excerpt` (listing.noticeExcerpt);
+- never overwrite anything the team entered.
+
+Then add a `history` document: `{ kind: "decision", action: "found another listing for", targetId: manualId,
+targetName: <record title>, changes: [{ field: "listing", label: "Also listed at", to: "<source> <number or url> (<reason>)" }], at: now, source: "claude" }`.
 
 ## 3. Score with Claude (you)
 
@@ -50,8 +89,15 @@ Keep the JSON it prints (fetched, new, errors).
 npm run eval-queue -- $W/queue.json 15
 ```
 
-For each listing in `queue.json`, write an evaluation to `$W/evals.json`:
-`[{ id, score (1–10), whyItFits, proposedProject, targetClients, recommendedPartners[], whyForgeQualifies, risks[], forgeRole ("lead"|"partner"|"either"), roleRationale }]`.
+The queue lists listings that changed since they were scored first (`rescoreBecause`, `previousScore`,
+`changes`), then new ones. Each carries `notice`: text read from the NOFO or solicitation, when the scan found
+it. Read it: score against what the notice actually requires (eligibility, cost share, topic areas, review
+criteria), not only the listing summary. For each listing, write an evaluation to `$W/evals.json`:
+`[{ id, score (1–10), whyItFits, proposedProject, targetClients, recommendedPartners[], whyForgeQualifies, risks[], forgeRole ("lead"|"partner"|"either"), roleRationale, facts? }]`.
+`facts` (optional) holds what the notice states that the listing left blank: `{ closeDate: "YYYY-MM-DD", awardFloor,
+awardCeiling, estimatedFunding, expectedAwards, costSharing (true/false), eligibility (2-4 sentences),
+submission (format, page limits, how to submit) }`. Only facts the notice states; leave out anything it doesn't.
+They fill blanks only and never overwrite source data.
 For who Forge is, use `config/forge-profile.json` overridden by the team's edits in
 `$W/kw/profile/main.json` (its summary, capabilities, goodFit, poorFit and decisionCriteria win),
 plus the `summary` of each document in `$W/fd/forgeDocs/` (read an `excerpt` when a listing
@@ -61,6 +107,16 @@ fit, then say whether Forge should lead or partner. Be strict; 6+ means worth a 
 ```bash
 npm run apply-evals -- $W/evals.json
 ```
+
+## 3b. What stays current on its own
+
+- **Categories** are worked out on the page each time it loads, by matching each category's keywords against
+  the listing's title, description, eligibility and the notice excerpt; new keywords and new notice text apply
+  at once. Nothing to store.
+- **Filters** (fit, stars, stage, agency, type, role, source, deadline) read the published fields, which steps 2
+  and 3 just refreshed: types and Forge's role come from the re-screen, fit from the scores, deadlines and
+  status from the refresh.
+- **Internal deadlines** follow a changed due date unless the team set one by hand.
 
 ## 4. Source health
 
@@ -88,9 +144,11 @@ Never change the page's HTML or capabilities from this session.
 
 - `settings/scan` (update): `lastRun` (now), `fetched`, `added` (new listings this run; if this run
   added 0 and the previous run was under 2 hours ago, keep the previous count), `evaluated`,
-  `errors` (first 10), `schedule: "scans weekdays ~6:30 AM CT"`, `manual` (true/false).
+  `duplicatesLinked`, `teamMatches` (entries in matches.json), `noticesRead`, `refreshed`, `changed`, `closed`,
+  `reevaluate` (still waiting to be re-scored),
+  `errors` (first 10), `schedule: "Weekdays at 6:27 AM CT"`, `manual` (true/false).
 - `settings/scanRequest` (if one was running): `status: "done"`, `finishedAt`.
-- `history` (add a document): `{ kind: "scan", action: "ran the daily scan of" (or "ran a requested refresh of"), targetName: "all sources", changes: [{ field: "scan", label: "Result", to: "<n> new, <n> scored, <n> source problems" }], at: now, source: "claude" }` (no `by`, so it shows as "Claude").
+- `history` (add a document): `{ kind: "scan", action: "ran the daily scan of" (or "ran a requested refresh of"), targetName: "all sources", changes: [{ field: "scan", label: "Result", to: "<n> new, <n> duplicates linked, <n> notices read, <n> listings changed, <n> scored, <n> source problems" }], at: now, source: "claude" }` (no `by`, so it shows as "Claude").
 
 If any step fails, still record `settings/scan.lastError` and set the request status to
 `"failed"` so the dashboard doesn't wait forever. Don't commit or push anything.

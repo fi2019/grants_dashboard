@@ -494,6 +494,13 @@ details.stbio[open] summary { display: none }
 .sbbar label { display: inline-flex; gap: 6px; align-items: center; font-size: 14px }
 .sbguide { display: grid; gap: 4px; margin-top: 10px; font-size: 14px }
 .sbfound { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px }
+.autogrid { display: grid; gap: 16px }
+.autojob { display: grid; gap: 10px }
+.autosteps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px }
+.autostat { display: grid; gap: 4px; padding: 8px 10px; border-radius: 6px; background: var(--surface-2); font-size: 14px }
+.autostat .err { color: var(--bad) }
+.doclist { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; overflow-wrap: anywhere }
+#notice-docs { display: grid; gap: 10px }
 .sbseed { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--surface-2) }
 .sbseed.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
 .sbseed .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap }
@@ -1033,7 +1040,9 @@ details.addform[open] > summary::before { content: "− " }
   const sorted = (obj, key = "name") => Object.entries(obj).map(([id, v]) => ({ id, ...v })).sort((a, b) => String(a[key] || "").localeCompare(String(b[key] || "")));
 
   // ---------- matching ----------
-  const textOf = (o) => (o._text ??= [o.title, o.description, o.eligibility, o.agency].filter(Boolean).join(" \n ").toLowerCase());
+  // Searchable text: the listing plus the notice excerpt the scan read from the NOFO, so categories and keyword matches follow the notice.
+  const noticeOf = (o) => o.noticeExcerpt || o.manual?.excerpt || "";
+  const textOf = (o) => (o._text ??= [o.title, o.description, o.eligibility, o.agency, noticeOf(o)].filter(Boolean).join(" \n ").toLowerCase());
   // Whole-word, case-insensitive match, so "AI" doesn't match "maintain".
   const reCache = new Map();
   const kwRe = (k) => {
@@ -1627,6 +1636,7 @@ ${String(text).slice(0, SEND_CHARS)}
   }
   function viewDetail(id) {
     const o = OPPS.find((x) => x.id === id);
+    if (!o && MERGED[id] && OPPS.some((x) => x.id === MERGED[id])) return `<p class="panel empty">This listing is the same notice as the team's record <a href="#opp-${esc(MERGED[id])}">${esc(OPPS.find((x) => x.id === MERGED[id]).title)}</a>, so it's shown there. <a href="#opportunities">Back to opportunities</a></p>`;
     if (!o) return `<p class="panel empty">That opportunity is not in the current snapshot. <a href="#opportunities">Back to opportunities</a></p>`;
     const ev = o.evaluation, d = S.decisions[o.id] || {}, st = stageOf(o), internal = internalOf(o);
     const TXT = { pass: "Yes", fail: "No", unknown: "Not stated" };
@@ -1680,6 +1690,7 @@ ${String(text).slice(0, SEND_CHARS)}
           ${(() => { const hs = Object.values(S.history).filter((h) => (h.kind === "decision" || h.kind === "rating") && h.targetId === o.id).sort((a, b) => String(b.at).localeCompare(String(a.at)));
             return hs.length ? `<section class="panel"><h2>Change history</h2><ul class="hist">${hs.map((h) => entryHtml(h, false)).join("")}</ul></section>` : ""; })()}
           ${coachingHtml(o)}
+          ${noticeDocsHtml(o)}
           ${o.source === "teaming" ? `<section class="panel"><h2>From Teaming</h2><p class="help">The team chose to move forward on this topic idea on ${fmtDate(o.postedDate)}. <a href="#teaming">See it on the Teaming page →</a></p></section>` : pastAwardsHtml(o)}
           ${o.eligibility ? `<section class="panel"><h2>Eligibility (from listing)</h2><div class="longtext">${esc(o.eligibility)}</div></section>` : ""}
 
@@ -2688,6 +2699,27 @@ Reply with only a JSON object:
   }
 
   // ---------- past awards ----------
+  // Notice documents, other listings of the same opportunity and source updates, from the daily scan.
+  function noticeDocsHtml(o) {
+    const m = o.manual || {}, docs = o.documents || m.documents || [], also = o.alsoListedAt || m.alsoListedAt || [], ch = o.changes || [], facts = o.noticeFacts;
+    if (o.source === "teaming") return "";
+    if (!docs.length && !also.length && !ch.length && !o.reevaluate) return o.source === "manual" ? "" : `<section class="panel"><h2>Notice and documents</h2><p class="empty">${o.noticeChecked ? "The daily scan found no attachments or links to the notice for this listing." : "The daily scan hasn't looked for this listing's notice yet. It reads the NOFO or solicitation from the listing's attachments and links, best fits first."}</p></section>`;
+    const ROLE = { notice: "Notice", template: "Template", form: "Form", other: "Other" };
+    const docRow = (d) => `<li><span class="tag">${ROLE[d.role] || "Other"}</span> ${safeUrl(d.url) ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${esc(d.name)}</a>` : esc(d.name)} <span class="note">${esc(String(d.kind || "").toUpperCase())}${d.pages ? ` · ${d.pages} pages` : ""}${d.chars ? ` · read by the scan` : d.role === "notice" || d.role === "other" ? "" : " · listed, not read"}${d.error ? ` · couldn't read (${esc(d.error)})` : ""}${d.from === "page" ? " · found on a linked page" : d.from === "link" ? " · linked from the listing" : ""}</span></li>`;
+    const notice = docs.filter((d) => d.role === "notice" || d.role === "other"), mats = docs.filter((d) => d.role === "template" || d.role === "form");
+    const alsoRow = (a) => { const there = a.pageId && OPPS.some((x) => x.id === a.pageId);
+      return `<li>${there ? `<a href="#opp-${esc(a.pageId)}">${esc(a.title)}</a>` : safeUrl(a.url) ? `<a href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)} <span class="note">${esc(a.source)}${a.number ? ` · <span class="mono">${esc(a.number)}</span>` : ""} · ${esc(a.reason || "")}${a.seenAt ? ` · ${fmtDate(a.seenAt)}` : ""}</span></li>`; };
+    return `<section class="panel" id="notice-docs"><h2>Notice and documents</h2>
+      ${o.reevaluate ? `<p class="notice">Changed since Claude scored it (${esc(o.reevaluate)}). Claude scores it again in the next daily scan.</p>` : ""}
+      ${ch.length ? `<div><span class="stlbl">Updates from the source</span><ul class="note">${ch.map((c) => `<li>${fmtDate(c.at)}: ${esc(c.what)}</li>`).join("")}</ul></div>` : ""}
+      ${notice.length ? `<div><span class="stlbl">The notice</span><ul class="doclist">${notice.map(docRow).join("")}</ul></div>` : ""}
+      ${mats.length ? `<div><span class="stlbl">Templates and forms</span><ul class="doclist">${mats.map(docRow).join("")}</ul></div>` : ""}
+      ${(() => { if (!facts) return ""; const filled = Object.keys(facts).filter((k) => k !== "at" && k !== "submission").map((k) => k.replace(/([A-Z])/g, " $1").toLowerCase());
+        return `${filled.length ? `<p class="note">Filled in from the notice where the listing was blank: ${esc(filled.join(", "))}.</p>` : ""}${facts.submission ? `<p class="note"><b>How to submit (from the notice):</b> ${esc(facts.submission)}</p>` : ""}`; })()}
+      ${also.length ? `<div><span class="stlbl">Also listed at</span><ul class="doclist">${also.map(alsoRow).join("")}</ul><p class="help">The same opportunity found under another listing or source. The daily scan links it here instead of adding a duplicate.</p></div>` : ""}
+      ${noticeOf(o) ? `<details><summary>Opening of the notice text</summary><div class="longtext">${esc(noticeOf(o).slice(0, 4000))}</div></details>` : ""}
+    </section>`;
+  }
   function pastAwardsHtml(o) {
     const pa = o.pastAwards;
     if (!pa) return `<section class="panel"><h2>Past awards</h2><p class="empty">No past awards found for this program${o.assistanceListings?.length ? ` (Assistance Listing ${esc(o.assistanceListings.join(", "))})` : ""}.</p></section>`;
@@ -3458,7 +3490,7 @@ ${String(text).slice(0, SEND_CHARS)}
     const staff = sorted(S.staff).slice(0, 25).map((s) => ({ name: s.name, title: s.title || "", capabilities: (s.capabilities || []).slice(0, 8) }));
     return {
       opportunity: o ? { title: o.title, agency: o.agency, number: o.number, types: o.mechanisms || [], deadline: o.closeDate || "", deadlineNote: o.manual?.closeNote || o.leadReason || "",
-        awardRange: [o.awardFloor, o.awardCeiling], description: String(o.description || "").slice(0, 7000), eligibility: String(o.eligibility || "").slice(0, 1500),
+        awardRange: [o.awardFloor, o.awardCeiling], description: String(o.description || "").slice(0, 7000), noticeExcerpt: String(noticeOf(o)).slice(0, 6000), eligibility: String(o.eligibility || "").slice(0, 1500),
         topics: o.manual?.topics || o.signals || [], criteria: (o.criteria || []).map((c) => `${c.label}: ${c.status} (${c.evidence})`), fit: o.evaluation ? { score: o.evaluation.score, whyItFits: o.evaluation.whyItFits, risks: o.evaluation.risks } : null,
         coaching: S.coaching[o.id]?.result ? { overview: S.coaching[o.id].result.overview, whatReviewersReward: S.coaching[o.id].result.whatReviewersReward, pitfalls: S.coaching[o.id].result.pitfalls } : null } : { title: x.oppTitle },
       forge: { summary: p.summary || "", capabilities: p.capabilities || [], goodFit: p.goodFit || [], documents: forgeDocsDigest().slice(0, 3000), role: x.forgeRole || "lead", keyPersonnel: staff,
@@ -3652,6 +3684,7 @@ Inputs: ${JSON.stringify(subBrief(x, o)).slice(0, 30000)}`, { modelTier: "defaul
     const parts = [];
     for (const d of x.refDocs || []) parts.push(`=== Reference document: ${d.name} ===\n${d.excerpt || ""}`);
     if (o?.manual?.excerpt) parts.push(`=== Notice text (${o.manual.sourceDoc || "uploaded notice"}) ===\n${o.manual.excerpt}`);
+    else if (o?.noticeExcerpt) parts.push(`=== Notice text (opening of ${(o.documents || []).find((d) => d.role === "notice")?.name || "the notice"}, read by the daily scan; attach the full notice for a complete check) ===\n${o.noticeExcerpt}`);
     if (o) parts.push(`=== Listing summary ===\n${o.title}\n${o.agency || ""} ${o.number || ""}\n${o.description || ""}\nEligibility: ${o.eligibility || ""}`);
     const rw = S.coaching[o?.id]?.result?.whatReviewersReward; if (rw?.length) parts.push(`=== Review criteria noted in proposal coaching ===\n- ${rw.join("\n- ")}`);
     return parts.join("\n\n").slice(0, 90000);
@@ -3690,7 +3723,7 @@ Inputs: ${JSON.stringify(subBrief(x, o)).slice(0, 30000)}`, { modelTier: "defaul
     if (!targets.length) return sbStatus(only == null ? "Write or draft some sections first." : `Write or draft ${e0.sections[only].name} first.`, true);
     if (SB.dirty) await saveSubmission(id, true);
     const sample = await sampler(); if (!sample) return sbStatus("Claude isn't available in this view. Open the page on claude.ai while signed in.", true);
-    const hasNotice = Boolean((x.refDocs || []).length || o?.manual?.excerpt);
+    const hasNotice = Boolean((x.refDocs || []).length || o?.manual?.excerpt || o?.noticeExcerpt);
     SB.busy = only == null ? "rtall" : "rt" + only; sbStatus(only == null ? "The red team is checking every section against the notice…" : `The red team is checking ${e0.sections[only].name}…`); render();
     try {
       const secs = targets.map((i) => ({ name: e0.sections[i].name, text: String(e0.sections[i].text).slice(0, 8000) }));
@@ -3966,10 +3999,11 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
               <button class="btn-ghost" data-sbdocx="1">Download .docx</button><label class="note sbdlopt"><input type="checkbox" id="sb-dlnotes"> include notes and red team</label></span></div>
           <p class="help">${chosen ? `Building on <b>${esc(chosen.title)}</b>.` : "Select your starting draft or a concept in step 2 so Claude can draft from it."} Edit any section, then use <b>Polish with Claude</b> to tighten it; you compare before anything changes. Text marked [confirm: …] needs a fact from the team. Save keeps your edits for everyone.</p>
           <div class="sbrefs"><span class="stlbl">Notice and reference documents for the red team</span>
-            <div class="sbrefrow">${o?.manual?.excerpt ? `<span class="pchip">${esc(o.manual.sourceDoc || "Uploaded notice")} <span class="note">from the opportunity</span></span>` : ""}
+            <div class="sbrefrow">${o?.manual?.excerpt ? `<span class="pchip">${esc(o.manual.sourceDoc || "Uploaded notice")} <span class="note">from the opportunity</span></span>` : o?.noticeExcerpt ? `<span class="pchip">${esc((o.documents || []).find((d) => d.role === "notice")?.name || "Notice")} <span class="note">opening only, from the daily scan</span></span>` : ""}
               ${(x.refDocs || []).map((d) => `<span class="pchip">${esc(d.name)} <span class="note">${esc(d.kind || "")}</span><button type="button" data-sbrefrm="${esc(d.name)}" aria-label="Remove ${esc(d.name)}" ${ro()}>×</button></span>`).join("")}
               <label class="upload">Attach the NOFO, Call or scoring rubric<input type="file" id="sb-ref" multiple accept=".pdf,.docx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation" ${ro()}></label></div>
-            ${!o?.manual?.excerpt && !(x.refDocs || []).length ? `<p class="help">Only the listing summary is available. Attach the full notice so the red team can check the real requirements and scoring rules.</p>` : ""}</div>
+            ${o?.noticeExcerpt && !o?.manual?.excerpt && !(x.refDocs || []).length ? `<p class="help">The red team has the opening of the notice the daily scan read. For a full check, download the notice from the opportunity's <b>Notice and documents</b> section and attach it here.</p>` : ""}
+            ${!o?.manual?.excerpt && !o?.noticeExcerpt && !(x.refDocs || []).length ? `<p class="help">Only the listing summary is available. Attach the full notice so the red team can check the real requirements and scoring rules.</p>` : ""}</div>
           ${!chosen && !e.sections.some((z) => String(z.text || "").trim()) ? `<p class="notice">Select your starting draft or a concept in step 2 first. Then choose the type of submission here and Claude builds the draft from your selection.</p>` : choosing ? typeChooser : ""}
           ${(!ty || !chosen) && !e.sections.some((z) => String(z.text || "").trim()) ? "" : `<div class="sbsecs">${e.sections.map(secHtml).join("")}</div>
           <div class="btns" style="margin-top:8px"><button class="btn-ghost" data-sbaddsec="1" ${ro()}>+ Add a ${unit}</button><button class="btn" data-sbsave="1" ${ro()}>${SB.dirty ? "Save changes" : "Saved"}</button></div>`}
@@ -4588,10 +4622,20 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
       fetchedAt: d.createdAt, preScore: null, signals: d.topics || [], criteria: crit, blockers: crit.filter((c) => c.status === "fail" && c.id !== "lead_eligible").map((c) => c.label), warnings: [],
       evaluation: d.evaluation || null, defaultStage: "new", mechanisms: (d.mechanisms || []).filter((m) => MECH_ORDER.includes(m)), leadRole: d.evaluation?.forgeRole || d.forgeRole || "unclear", leadReason: d.closeNote || d.roleNote || "", assistanceListings: d.aln || [], manual: d };
   }
+  const MERGED = {};   // hidden record id -> the id it's shown under
   function mergeProposals() {
-    const baseNums = new Set(BASE_OPPS.map((o) => normNum(o.number)).filter(Boolean));
-    OPPS = BASE_OPPS.concat(Object.entries(S.proposals).map(([id, d]) => proposalToOpp(id, d)),
-      Object.entries(S.manual).filter(([, d]) => !(d.number && baseNums.has(normNum(d.number)))).map(([id, d]) => manualToOpp(id, d)));
+    // When the team's own record and a scanned listing are the same notice, show one: the team's record if the team
+    // has worked on it (decision, rating, submission), otherwise the scanned listing.
+    const worked = (id) => Boolean(S.decisions[id] || S.coaching[id] || Object.values(S.ratings).some((r) => r && r[id]) || Object.values(S.submissions).some((x) => x.oppId === id));
+    const baseByNum = new Map(BASE_OPPS.filter((o) => normNum(o.number)).map((o) => [normNum(o.number), o]));
+    const hideBase = new Set(), hideManual = new Set();
+    for (const k in MERGED) delete MERGED[k];
+    for (const [id, d] of Object.entries(S.manual)) {
+      const b = d.number && baseByNum.get(normNum(d.number)); if (!b) continue;
+      if (worked(id) && !worked(b.id)) { hideBase.add(b.id); MERGED[b.id] = id; } else { hideManual.add(id); MERGED[id] = b.id; }
+    }
+    OPPS = BASE_OPPS.filter((o) => !hideBase.has(o.id)).concat(Object.entries(S.proposals).map(([id, d]) => proposalToOpp(id, d)),
+      Object.entries(S.manual).filter(([id]) => !hideManual.has(id)).map(([id, d]) => manualToOpp(id, d)));
   }
   async function proposeTopic(docId, i) {
     const c = S.concepts[docId], x = c?.concepts?.[i]; if (!x || !db || !canWrite) return;
@@ -4765,12 +4809,12 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
     ["claude", "What Claude does, and when", `
       <p>Claude works in two places: <b>in your browser</b> when you press a button (results in seconds), and as a <b>background worker</b> for anything that needs the web (results within the hour). Treat everything it writes as a well-read first draft; it's told to use only the sources it was given and to flag what needs checking.</p>
       <div class="tablewrap" style="border:0"><table class="htable"><thead><tr><th>What</th><th>When</th></tr></thead><tbody>
-        <tr><td>Daily scan, Claude scoring, sponsor health check</td><td>Weekdays about 6:30 AM CT</td></tr>
+        <tr><td>Daily scan: new listings, reading each notice (NOFO PDFs and linked pages), linking duplicates, re-checking open listings for changes, Claude scoring, sponsor health check</td><td>Weekdays at 6:27 AM CT</td></tr>
         <tr><td>Refresh (Settings → Background jobs)</td><td>On demand, once every 5 hours</td></tr>
-        <tr><td>Partner web research, people for topic ideas, proposal coaching, online opportunity lookups</td><td>Hourly on weekdays, 7 AM–7 PM CT</td></tr>
+        <tr><td>Partner web research, people for topic ideas, proposal coaching, online opportunity lookups</td><td>Weekdays, hourly at :07 from 7:07 AM to 7:07 PM CT</td></tr>
         <tr><td>Reading uploads (notices, résumés, Forge and partner documents), topic ideas, submission concepts, drafting, polish, reviewer read and red team</td><td>Right away, in your browser</td></tr>
       </tbody></table></div>
-      <p class="help">See the schedule and manage what Claude may do on this page under <a href="#settings">Settings</a>.</p>`],
+      <p class="help">Every recurring job, what it does and when it last ran: <a href="#automation">Settings → Schedules and automation</a>. Manage what Claude may do on this page under <a href="#settings">Settings</a>.</p>`],
     ["faq", "Questions", `
       <dl class="hdl">
         <dt>I don't see items I expect on the Pipeline.</dt><dd>Look for the yellow note above the board: it says how many cards your filters or past deadlines are hiding, with <b>Reset filters</b> and <b>Show them</b>. Also check the <b>Stages</b> menu (New and No-go are hidden by default) and the opportunities/submissions switch.</dd>
@@ -4981,6 +5025,68 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
           <td class="mono">${used(t.id)}</td><td><button class="btn-ghost btn-sm" data-tyedit="${esc(t.id)}" ${ro()}>Edit</button></td></tr>`).join("")}
       </tbody></table></div></section>`;
   }
+  // ---------- Settings: schedules and automation (everything that runs on its own) ----------
+  function viewAutomation() {
+    const sc = S.settings.scan || {}, rs = S.settings.research || {}, req = S.settings.scanRequest || {};
+    const t = (iso) => iso ? fmtCT(Date.parse(iso)) : "never";
+    const count = (coll, st) => Object.values(S[coll] || {}).filter((x) => x && x.status === st).length;
+    const queue = (coll, label) => { const q = count(coll, "queued"), w = count(coll, "working"); return q || w ? `${label}: ${q} queued${w ? `, ${w} in progress` : ""}` : `${label}: nothing waiting`; };
+    const n = (v) => v == null ? "—" : String(v);
+    const job = (title, when, what, status, extra = "") => `<section class="panel autojob"><div class="tbar"><h2 style="margin:0">${title}</h2><span class="pill info">${when}</span></div>${what}${status ? `<div class="autostat">${status}</div>` : ""}${extra}</section>`;
+    const li = (xs) => `<ol class="autosteps">${xs.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+    const scanStatus = `<b>Last run</b> ${esc(t(sc.lastRun))}${sc.manual ? " (requested refresh)" : ""}
+      <span class="note">${[["new", sc.added], ["duplicates linked", sc.duplicatesLinked], ["matched to team records", sc.teamMatches], ["notices read", sc.noticesRead], ["listings re-checked", sc.refreshed], ["changed", sc.changed], ["closed", sc.closed], ["scored", sc.evaluated], ["waiting to be re-scored", sc.reevaluate]].filter(([, v]) => v != null).map(([k, v]) => `${n(v)} ${k}`).join(" · ") || "No counts recorded yet."}</span>
+      ${sc.lastError ? `<span class="note err">Last error: ${esc(short(sc.lastError, 200))}</span>` : ""}
+      ${req.status ? `<span class="note">Latest refresh request: ${esc(req.status)}${req.requestedAt ? `, asked ${esc(t(req.requestedAt))}` : ""}</span>` : ""}`;
+    return `<div class="head"><div><h1>Schedules and automation</h1><span class="sub">Everything in Forge Grants that runs on its own: when it runs, what it does and what it changes. Times are Central.</span></div><a class="btn-ghost" href="#settings">← Settings</a></div>
+      <div class="autogrid">
+        <section class="panel autosum"><h2>At a glance</h2><div class="tablewrap"><table><thead><tr><th>What</th><th>When</th><th>Runs where</th></tr></thead><tbody>
+          <tr><td><a href="#auto-scan">Daily scan</a></td><td>Weekdays (Monday to Friday) at 6:27 AM, and on request</td><td>Claude, in the cloud</td></tr>
+          <tr><td><a href="#auto-worker">Research and coaching worker</a></td><td>Weekdays, every hour at :07 from 7:07 AM to 7:07 PM (13 runs a day)</td><td>Claude, in the cloud</td></tr>
+          <tr><td><a href="#auto-page">Live updates and checks on this page</a></td><td>Continuously while the page is open, and each time it loads</td><td>Your browser</td></tr>
+          <tr><td><a href="#auto-time">Time-based rules</a></td><td>Daily or by deadline (holidays, internal deadlines, banners)</td><td>Your browser</td></tr>
+        </tbody></table></div>
+        <p class="help">Nothing runs on weekends except what happens in your browser. The two scheduled jobs are Claude sessions started by Claude Code scheduled tasks; their times are changed there, and this page should be updated to match.</p></section>
+
+        <div id="auto-scan">${job("Daily scan", "Weekdays 6:27 AM", `<p class="help">Finds new opportunities, reads their notices, keeps every open listing current, scores fits and republishes the data. Also runs when someone uses <b>Check for new opportunities now</b> (Settings → Background jobs); the worker starts that within the hour, and it's skipped if a scan ran in the previous 5 hours.</p>
+          ${li([
+            "<b>Fetch</b> Grants.gov (team keywords plus agency sweeps) and the DHS acquisition forecast.",
+            "<b>Skip duplicates.</b> Same notice number, same notice document or page, or a near-identical title from the same agency with the same deadline means the same opportunity: it's linked to the existing entry (\"Also listed at\") instead of added. Matches with opportunities the team added are written onto the team's record.",
+            "<b>Read the notice.</b> For new listings (up to 40 a run), downloads the attached NOFO or solicitation, follows the full-announcement link and links in the description up to two pages deep until it finds the notice, and reads the PDF, Word file or page directly. Templates and forms are listed.",
+            "<b>Re-check open listings</b> at the source (up to 400 a run): deadline, award amounts, cost sharing, eligibility, description and new attachments. Changes are noted on the listing, and anything material is queued for Claude to score again. Past-deadline listings are marked closed. Up to 15 older listings a run get their notice read for the first time.",
+            "<b>Re-screen everything</b> so Forge's role, the automated checks, blockers and funding types follow the latest rules and notice text.",
+            "<b>Score with Claude:</b> up to 15 a run, changed listings first, then new ones, reading the notice text. Facts the notice states that the listing left blank (deadline, amounts, cost share, eligibility) are filled in. 6+ moves a listing from New to Screening.",
+            "<b>Check source health</b> for every funding sponsor on the Funding sponsors page.",
+            "<b>Publish</b> the refreshed data to this page and record the run in History.",
+          ])}`, scanStatus)}</div>
+
+        <div id="auto-worker">${job("Research and coaching worker", "Weekdays hourly, 7:07 AM to 7:07 PM", `<p class="help">Does the web work this page can't do itself. Each run checks for queued work and stops at once if there is none.</p>
+          ${li([
+            "<b>Start requested refreshes</b> (first, every run): fires the daily scan when someone asked for a refresh.",
+            "<b>Partner research</b>, up to 6 a run: reads a new partner's site and links and suggests a summary and focus areas.",
+            "<b>People for topic ideas</b>, up to 6 a run: finds faculty and staff at the partners whose work fits a topic.",
+            "<b>Proposal coaching</b>, up to 3 a run: for every opportunity the team rates 3 stars or more (team average), studies past winners and the solicitation and writes coaching and an outline.",
+            "<b>Opportunity lookups</b>, up to 4 a run: when someone adds an opportunity by number or title, finds the official listing, reads the notice document itself, checks it isn't already here, and adds it.",
+          ])}`, `<span class="note">${[queue("research", "Partner research"), queue("people", "People"), queue("coaching", "Coaching"), queue("lookups", "Lookups")].map(esc).join(" · ")}</span>${rs.lastRun ? `<span class="note">Last run ${esc(t(rs.lastRun))}</span>` : ""}`)}</div>
+
+        <div id="auto-page">${job("On this page", "Continuously and on every load", li([
+            "<b>Live updates:</b> decisions, ratings, comments, submissions and settings saved by anyone appear for everyone within seconds. A screen you're typing in isn't redrawn under you.",
+            "<b>Verified awards</b> on the dashboard are checked against the uploaded award documents every time the page loads.",
+            "<b>Categories</b> are matched each load from each category's keywords against the listing, its eligibility and the notice text the scan read, so new keywords apply at once.",
+            "<b>Deadlines and days left</b> are recalculated each load; urgency colors change at 90 and 30 days.",
+            "<b>Proposal coaching</b> starts on its own: once an opportunity's team rating average reaches 3 stars, the worker picks it up at its next hourly run.",
+            "<b>Saved filters and views</b> (filters, Board or List, theme, sidebar) are kept in your browser only.",
+          ]), "")}</div>
+
+        <div id="auto-time">${job("Time-based rules", "Daily or by deadline", li([
+            `<b>Forge internal deadline</b>: ${esc(leadLabel())} before each due date unless the team sets one; it moves with the due date when a listing's deadline changes.`,
+            "<b>Holiday themes</b> turn on by themselves on each federal holiday (or its observed weekday), if that setting is on.",
+            "<b>Refresh banner</b>: a red banner shows for 10 hours after someone asks for a refresh.",
+            "<b>Closed listings</b>: the daily scan marks a listing closed the day after its deadline passes; the page stops counting it as open at the deadline.",
+            "<b>Last updated</b> in the top right is the later of when the page was published and when the scan last published data.",
+          ]), "")}</div>
+      </div>`;
+  }
   function viewSettings() {
     const theme = getPref("fg-theme", ""), side = getPref("fg-side", "") === "icons", auto = holidayAuto();
     const today = todayCT(), todays = holidayToday(today), next = nextHoliday(today), on = document.documentElement.classList.contains("holiday");
@@ -5004,11 +5110,11 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
           <p class="help">Claude drafts concepts and text, reads uploaded documents, and starts background work through your Claude connections. You can review or change what this page is allowed to do.</p>
           <div class="setrow" style="margin-top:8px"><button type="button" class="btn-ghost" data-setperms="1">Manage permissions</button><span class="note" id="set-permnote"></span></div>
         </section>
-        <section class="panel"><h2>Background jobs</h2>
+        <section class="panel"><div class="tbar"><h2 style="margin:0">Background jobs</h2><a class="btn-ghost btn-sm" href="#automation">See all schedules and automation →</a></div>
           <ul class="setlist">
-            <li><b>Daily scan</b><span>${esc(sc.schedule || "Weekdays around 6:30 AM CT")}</span><span class="note">Last run ${esc(t(sc.lastRun))}${sc.added != null ? ` · ${sc.added} new, ${sc.evaluated ?? 0} scored` : ""}${sc.lastError ? ` · last error: ${esc(short(sc.lastError, 120))}` : ""}</span></li>
+            <li><b>Daily scan</b><span>${esc(sc.schedule || "Weekdays at 6:27 AM CT")}</span><span class="note">Last run ${esc(t(sc.lastRun))}${sc.added != null ? ` · ${sc.added} new, ${sc.evaluated ?? 0} scored` : ""}${sc.lastError ? ` · last error: ${esc(short(sc.lastError, 120))}` : ""}</span></li>
             <li class="setrefresh"><b>Check for new opportunities now</b>${refreshHtml()}</li>
-            <li><b>Research and coaching worker</b><span>Hourly on weekdays, 7 AM to 7 PM CT</span><span class="note">${rs.triggerId ? "Partner research, people for topics, proposal coaching and online lookups" : "Not set up"}</span></li>
+            <li><b>Research and coaching worker</b><span>Weekdays, hourly at :07 from 7:07 AM to 7:07 PM CT</span><span class="note">${rs.triggerId ? "Partner research, people for topics, proposal coaching and online lookups" : "Not set up"}</span></li>
             <li><b>Last updated</b><span class="note">${esc(document.getElementById("updated")?.textContent || "")}</span></li>
             <li><b>Last pushed to GitHub</b><span class="note">${esc((document.getElementById("pushed")?.textContent || "").replace(/^Pushed to GitHub\s*/, "")) || "Not recorded"}</span></li>
           </ul>
@@ -5017,7 +5123,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
         <section class="panel"><h2>Manage the page</h2><div class="setlinks">${LINK.map(([k, l]) => `<a href="#${k}">${document.querySelector(`#tabs a[href="#${k}"] svg`)?.outerHTML || ""}${l}</a>`).join("")}</div></section>
       </div>`;
   }
-  const VIEWS = { settings: viewSettings, submissions: viewSubmissions, help: viewHelp, teaming: viewTeaming, opportunities: viewOpportunities, pipeline: viewPipeline, federal: viewFederal, report: viewReport, profile: viewProfile, history: viewHistory, sources: viewSources, partners: viewPartners, categories: viewCategories };
+  const VIEWS = { automation: viewAutomation, settings: viewSettings, submissions: viewSubmissions, help: viewHelp, teaming: viewTeaming, opportunities: viewOpportunities, pipeline: viewPipeline, federal: viewFederal, report: viewReport, profile: viewProfile, history: viewHistory, sources: viewSources, partners: viewPartners, categories: viewCategories };
   // Header: the later of when this page was published and when the scan last published data.
   // Red banner above the header for 10 hours after someone presses Refresh on the dashboard.
   const BANNER_MS = 10 * 3600e3;
@@ -5124,7 +5230,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
   function render() {
     const r = route();
     const tab = r.startsWith("opp-") ? "opportunities" : r.startsWith("partner-") ? "partners" : r.startsWith("sub-") ? "submissions" : VIEWS[r] ? r : "dashboard";
-    const sb = document.getElementById("setbtn"); if (sb) { if (tab === "settings") sb.setAttribute("aria-current", "page"); else sb.removeAttribute("aria-current"); }
+    const sb = document.getElementById("setbtn"); if (sb) { if (tab === "settings" || tab === "automation") sb.setAttribute("aria-current", "page"); else sb.removeAttribute("aria-current"); }
     const mineCount = myCats().length ? OPPS.filter(isOpen).filter((o) => myCats().some((c) => hits(o, c.keywords).length) && (fit(o) ?? 0) >= 5).length : 0;
     document.querySelectorAll("#tabs a").forEach((a) => {
       const h = a.getAttribute("href");
@@ -5793,7 +5899,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
       q.onSnapshot((snap) => {
         const next = {}; snap.docs.forEach((d) => { if (d.exists) next[d.id] = d.data(); });
         S[coll] = next;
-        if (coll === "proposals" || coll === "manual") mergeProposals();
+        if (["proposals", "manual", "decisions", "ratings", "submissions", "coaching"].includes(coll)) mergeProposals();
         if (pending > 0 && --pending === 0) clearTimeout(timer);
         storeState = "ready"; softRender(); resolveNames();
       }, () => { clearTimeout(timer); if (storeState !== "ready") storeState = "offline"; softRender(); });

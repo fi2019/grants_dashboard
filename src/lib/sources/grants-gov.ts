@@ -107,10 +107,30 @@ interface Synopsis {
   estimatedFunding?: string;
   numberOfAwards?: string;
   responseDateStr?: string;
+  responseDate?: string;
+  archiveDate?: string;
+  lastUpdatedDate?: string;
+  fundingDescLinkUrl?: string;
+  fundingDescLinkDesc?: string;
+  version?: number | string;
+}
+
+interface AttachmentFolder {
+  folderName?: string;
+  synopsisAttachments?: { id: number | string; fileName?: string; fileDescription?: string }[];
+}
+
+/** Attachment download address (public, no sign-in). */
+export const attachmentUrl = (id: number | string) => `https://apply07.grants.gov/grantsws/rest/opportunity/att/download/${id}`;
+
+/** "2027-02-26-00-00-00" -> the same day at 23:59 UTC, as search results store it. */
+function isoFromStamp(s: string | undefined): string | null {
+  const m = String(s ?? "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 23, 59)).toISOString() : null;
 }
 
 export async function fetchDetails(id: string): Promise<Partial<Opportunity>> {
-  const data = await post<{ synopsis?: Synopsis; forecast?: Synopsis; cfdas?: { cfdaNumber?: string }[] }>("fetchOpportunity", {
+  const data = await post<{ synopsis?: Synopsis; forecast?: Synopsis; cfdas?: { cfdaNumber?: string }[]; revision?: number; synopsisAttachmentFolders?: AttachmentFolder[]; synopsisDocumentURLs?: { url?: string; docUrl?: string }[]; opportunityNumber?: string }>("fetchOpportunity", {
     opportunityId: Number(id),
   });
   const s = data.synopsis ?? data.forecast ?? {};
@@ -120,7 +140,15 @@ export async function fetchDetails(id: string): Promise<Partial<Opportunity>> {
   const cost = String(s.costSharing ?? "").toLowerCase();
   const listings = (data.cfdas ?? []).map((c) => c.cfdaNumber).filter((x): x is string => Boolean(x));
   const instruments = Array.isArray(s.fundingInstruments) ? s.fundingInstruments.map((f) => f.id).filter(Boolean) : [];
+  const attachments = (data.synopsisAttachmentFolders ?? []).flatMap((f) => (f.synopsisAttachments ?? []).map((a) => ({
+    name: decodeEntities(String(a.fileName ?? "attachment")), url: attachmentUrl(a.id), description: a.fileDescription ? decodeEntities(a.fileDescription) : undefined, folder: f.folderName ? decodeEntities(f.folderName) : undefined,
+  })));
+  const links = [s.fundingDescLinkUrl, ...(data.synopsisDocumentURLs ?? []).map((u) => u.url ?? u.docUrl)].filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u));
+  const close = isoFromStamp(s.responseDateStr);
   return {
+    noticeHints: { attachments, links: [...new Set(links)] },
+    sourceRevision: [data.revision ?? "", s.version ?? "", s.lastUpdatedDate ?? "", attachments.length].join("|"),
+    ...(close ? { closeDate: close } : {}),
     ...(instruments.length ? { fundingInstruments: instruments } : {}),
     ...(listings.length ? { assistanceListings: [...new Set(listings)] } : {}),
     description: stripHtml(s.synopsisDesc),
