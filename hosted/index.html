@@ -1651,8 +1651,9 @@ ${String(text).slice(0, SEND_CHARS)}
           <div><div class="meta" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);font-size:13px">${srcTag(o)}${esc(o.agency)} ${o.number ? `<span class="mono">${esc(o.number)}</span>` : ""} ${pill(st)} ${roleHtml(o)} ${mechHtml(o)}</div>
             <h1 style="font-size:24px;margin-top:6px">${esc(o.title)}</h1>
             ${o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${o.source === "dhs-apfs" ? "View the DHS forecast page (download the full forecast there) ↗" : o.source === "teaming" ? "Open the funding sponsor's page ↗" : o.source === "manual" ? (o.manual?.import === "asana" ? (/drive\.google|docs\.google/.test(o.url) ? "Open the Google Drive folder ↗" : "Open the link from Asana ↗") : "Open the official listing ↗") : "View the official listing on Grants.gov ↗"}</a>` : ""}</div>
-          ${(() => { const subs = subsFor(o.id); return `<div class="sbstart">${subs.map((x) => `<a class="btn${subs.length === 1 ? "" : "-ghost"}" href="${subLink(x.id)}">Open submission: ${esc(short(x.title, 60))} <span class="note">(${SUB_STATUS[x.status] || "Concept"})</span></a>`).join("")}
-            <button class="${subs.length ? "btn-ghost" : "btn"}" data-substart="${esc(o.id)}" ${ro()}>${subs.length ? "Start another submission" : "Start a submission concept"}</button></div>`; })()}
+          ${(() => { const subs = subsFor(o.id); return `<div class="sbstart">${subs.map((x) => `<a class="btn${subs.length === 1 ? "" : "-ghost"}" href="${subLink(x.id)}">${x.kind === "iarpa" ? "Open IARPA draft" : "Open submission"}: ${esc(short(x.title, 60))} <span class="note">(${SUB_STATUS[x.status] || "Concept"})</span></a>`).join("")}
+            <button class="${subs.length ? "btn-ghost" : "btn"}" data-substart="${esc(o.id)}" ${ro()}>${subs.length ? "Start another submission" : "Start a submission concept"}</button>
+            ${isIarpaMarketplace(o) ? `<button class="btn-ghost" data-iarpastart="${esc(o.id)}" ${ro()}>Draft IARPA Submission</button>` : ""}</div>`; })()}
           ${whatItIsHtml(o)}
           <div class="panel facts">
             <div><div class="k">Fit</div>${scoreHtml(o, true)}</div>
@@ -3442,6 +3443,28 @@ ${String(text).slice(0, SEND_CHARS)}
     return out.slice(0, max);
   }
   const typeLine = (t) => t ? `${t.name}: ${t.kind === "deck" ? "a slide deck; each section is one slide, so write slide content (a short headline line and bullets), not paragraphs" : "a written document"}. Length: ${t.length || "keep each section focused"}.${t.overall ? ` Overall limits: ${t.overall}.` : ""}${t.writing ? ` Rules for this type: ${t.writing}` : ""}` : "";
+  // IARPA Solutions Marketplace opportunities get their own kind of draft submission (kind "iarpa"), with its own page.
+  const isIarpaMarketplace = (o) => /iarpa/i.test([o?.agency, o?.title, o?.url].join(" ")) && /marketplace/i.test([o?.agency, o?.title, o?.url].join(" "));
+  async function startIarpaDraft(oppId) {
+    const o = OPPS.find((x) => x.id === oppId); if (!o || !db || !canWrite) return;
+    const d = S.decisions[o.id] || {};
+    const body = await stamp({ kind: "iarpa", oppId: o.id, oppTitle: o.title, title: `${o.title}: IARPA draft submission`.slice(0, 200), status: "concept",
+      partners: (d.partners || []).filter((pid) => S.partners[pid]), consortia: (d.consortia || []).filter((cid) => S.consortia[cid]),
+      forgeRole: ["lead", "partner"].includes(roleOf(o)) ? roleOf(o) : "lead", createdAt: new Date().toISOString(), createdBy: me || null });
+    try {
+      const ref = db.collection("submissions").doc(); await ref.set(body);
+      S.submissions[ref.id] = body;
+      logChange({ kind: "submission", action: "started an IARPA draft submission for", targetId: o.id, targetName: o.title, changes: [{ field: "status", label: "Status", to: SUB_STATUS.concept }] });
+      location.hash = subLink(ref.id);
+    } catch (err) { alertInline(errMsg(err)); }
+  }
+  // The IARPA draft submission page. Its layout is still being designed with the team; this shows the record and its opportunity.
+  function viewIarpaDraft(id) {
+    const x = S.submissions[id], o = oppOf(x);
+    return `<div><a href="#submissions">← Submissions</a>${o ? ` · <a href="#opp-${esc(o.id)}">Opportunity</a>` : ""}</div>
+      <div class="head"><div><h1>${esc(x.title)}</h1><span class="sub">IARPA draft submission${o ? ` for <a href="#opp-${esc(o.id)}">${esc(o.title)}</a>` : ""} · started ${fmtDate(x.createdAt)}${x.createdBy ? ` by ${esc(names[x.createdBy] || "a teammate")}` : ""}</span></div><span class="sbst ${esc(x.status)}">${SUB_STATUS[x.status] || "Concept"}</span></div>
+      <section class="panel"><p class="notice info">This draft submission page is being set up for IARPA Solutions Marketplace submissions. Its sections will appear here.</p></section>`;
+  }
   async function startSubmission(oppId) {
     const o = OPPS.find((x) => x.id === oppId); if (!o || !db || !canWrite) return;
     const d = S.decisions[o.id] || {};
@@ -3899,13 +3922,14 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         <select id="sb-fstatus" aria-label="Status"><option value="">All active</option>${Object.entries(SUB_STATUS).map(([k, l]) => `<option value="${k}" ${SB.fstatus === k ? "selected" : ""}>${l}</option>`).join("")}</select>
         <span class="note">${rows.length} shown</span></div>
       ${rows.length ? `<div class="sblist">${rows.map((x) => { const o = oppOf(x);
-        return `<a class="sbrow" href="${subLink(x.id)}"><div class="t"><b>${esc(x.title)}</b><span class="note">${esc(x.oppTitle || "")}${o?.agency ? ` · ${esc(o.agency)}` : ""}</span></div>
+        return `<a class="sbrow" href="${subLink(x.id)}"><div class="t"><b>${esc(x.title)}</b>${x.kind === "iarpa" ? ` <span class="tag">IARPA draft</span>` : ""}<span class="note">${esc(x.oppTitle || "")}${o?.agency ? ` · ${esc(o.agency)}` : ""}</span></div>
           <div class="m"><span class="sbst ${esc(x.status)}">${SUB_STATUS[x.status] || "Concept"}</span>${o ? dlHtml(o.closeDate) : ""}
           <span class="note">${(x.partners || []).length + (x.consortia || []).length} partner${(x.partners || []).length + (x.consortia || []).length === 1 ? "" : "s"} · ${(x.concepts || []).length} concepts · ${words(x)} words · updated ${fmtDate(x.updatedAt)}${x.updatedBy ? ` by ${esc(names[x.updatedBy] || "a teammate")}` : ""}</span></div></a>`; }).join("")}</div>`
         : `<p class="panel empty">${all.length ? "No submissions match." : "No submissions yet. Open an opportunity and choose Start a submission concept."}</p>`}`;
   }
   function viewSubmission(id) {
     const x = S.submissions[id];
+    if (x?.kind === "iarpa") return viewIarpaDraft(id);
     if (!x) return storeState === "ready" ? `<p class="panel empty">That submission isn't here (it may have been removed). <a href="#submissions">Back to submissions</a></p>` : `<p class="panel empty">Loading…</p>`;
     const o = oppOf(x), e = subEdit(id), busy = SB.busy, chosen = chosenConcept(x);
     const ty = subTypeOf(x), unit = unitOf(ty), choosing = !ty || SB.pickType;
@@ -5544,6 +5568,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     if (ds.delstaff) return removeStaff(ds.delstaff);
     if (ds.stdeldoc) return removeStaffDoc(ds.stdeldoc);
     if (ds.substart) return startSubmission(ds.substart);
+    if (ds.iarpastart) return startIarpaDraft(ds.iarpastart);
     if (ds.setholnow) { document.querySelector(".brand .logo")?.click(); return render(); }
     if (ds.tynew) return tyOpen("new");
     if (ds.tyedit) return tyOpen(ds.tyedit);
