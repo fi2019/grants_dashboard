@@ -84,6 +84,7 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 ### 4.2 Tag inputs (tags in a text box)
 - Chips sit inside the box; type and press **Enter, comma, semicolon or Tab** to add. Pasting "a, b; c" adds each. **Backspace** in an empty box removes the last chip; **×** removes one.
 - Trim spaces, collapse inner spaces, ignore duplicates (case-insensitive), cap length (80 characters) and count (60).
+- Comma always adds a tag, in every field, including names that contain commas. Entries already saved with a comma stay whole when the field is loaded; only new typing and pasting split.
 - Offer suggestions as you type (arrow keys + Enter to pick) from existing values, so the same idea isn't spelled three ways.
 - Use for keywords, focus areas, capabilities, skills, partners on an award. Use the people picker instead for people.
 
@@ -184,5 +185,5 @@ For apps that scan sources or import records:
 
 ## Changes
 
-- **1.1 (Dec 2026):** what counts as unsaved and the leave-without-saving popup (4.4); options add instead of replace, feedback on the user's own text (4.8); Schedules and automation page (4.11); step-by-step workflows (4.12); templates built from documents (4.13); records found or imported automatically (4.14); matching components.
+- **1.1 (Dec 2026):** what counts as unsaved and the leave-without-saving popup (4.4); options add instead of replace, feedback on the user's own text (4.8); Schedules and automation page (4.11); step-by-step workflows (4.12); templates built from documents (4.13); records found or imported automatically (4.14); matching components. Confirmed that a comma always adds a tag (4.2), with saved entries kept whole.
 - **1.0 (Nov 2026):** first version.

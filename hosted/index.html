@@ -3367,7 +3367,7 @@ ${String(text).slice(0, SEND_CHARS)}
           <b style="grid-column:1/-1;font-size:14px">Organization details</b>
           ${ORG_FIELDS.map(([k, l]) => field("pf-org-" + k, l, orgOf(p)[k] || "", k === "address" ? 'maxlength="300"' : 'maxlength="160"', k === "address" ? "wide" : "")).join("")}
           ${areaField("pf-summary", "Summary (who Forge is and how it works on grants)", p.summary, "")}
-          ${PROFILE_LISTS.map(([k, label]) => k === "capabilities" || k === "partners" ? tagField("pf-" + k, label, p[k] || [], k === "partners" ? "Press Enter after each name; names can include commas." : "Press Enter after each one; a capability can include commas.", k === "partners" ? "pnames" : "caps", "\n") : `<label class="wide" for="pf-${k}">${label}<textarea id="pf-${k}" rows="${Math.min(10, Math.max(3, ((k === "decisionCriteria" ? crit : p[k]) || []).length + 1))}" ${ro()}>${esc(((k === "decisionCriteria" ? crit : p[k]) || []).join("\n"))}</textarea><span class="help">One item per line.</span></label>`).join("")}
+          ${PROFILE_LISTS.map(([k, label]) => k === "capabilities" || k === "partners" ? tagField("pf-" + k, label, p[k] || [], k === "partners" ? "Type a name and press Enter or comma." : "Type a capability and press Enter or comma.", k === "partners" ? "pnames" : "caps", "\n") : `<label class="wide" for="pf-${k}">${label}<textarea id="pf-${k}" rows="${Math.min(10, Math.max(3, ((k === "decisionCriteria" ? crit : p[k]) || []).length + 1))}" ${ro()}>${esc(((k === "decisionCriteria" ? crit : p[k]) || []).join("\n"))}</textarea><span class="help">One item per line.</span></label>`).join("")}
           ${field("pf-lead", "Forge internal deadline: days before submission", leadDays(), 'type="number" min="1" max="90"')}
           <p class="help" style="grid-column:1/-1">Edits show here right away. The daily scan reads this profile and the Forge documents' summaries when Claude scores new listings.</p>
           <div class="actions"><button class="btn" data-saveprofile="1" ${ro()}>Save profile</button><button class="btn-ghost" data-cancelprofile="1">Cancel</button><span class="toast" id="profile-toast">${esc(flash["profile-toast"] || "")}</span></div>
@@ -4715,7 +4715,7 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
       <dl class="hdl">
         <dt>Fit score</dt><dd><span class="score s6">6/10</span> is Claude's judgment of fit with Forge (6+ is a high match). A score with a star, <span class="score s4 pre">4/10*</span>, is a keyword pre-score Claude hasn't reviewed yet. No score means nobody has scored it (common for imported Asana records).</dd>
         <dt>Stars</dt><dd>Your own 1–5 rating, with the team average under it. Click your rating again to clear it. With the keyboard, Tab to the stars, then use the arrow keys to move, 1 to 5 to set and Delete to clear. A team average of 3 or more starts proposal coaching.</dd>
-        <dt>Lists of words</dt><dd>Keywords, focus areas, capabilities, skills and award partners are entered as tags. Type one and press Enter or comma (Enter only for Forge profile capabilities and partners, which can contain commas). Paste a list to add several at once, press Backspace in an empty box to remove the last tag, or click × on a tag. Suggestions come from values already in use, so the same idea isn't spelled three ways.</dd>
+        <dt>Lists of words</dt><dd>Keywords, focus areas, capabilities, skills and award partners are entered as tags. Type one and press Enter or comma. Paste a list to add several at once, press Backspace in an empty box to remove the last tag, or click × on a tag. Suggestions come from values already in use, so the same idea isn't spelled three ways.</dd>
         <dt>Unsaved changes</dt><dd>If you leave a form with unsaved edits, the app asks before discarding them.</dd>
         <dt>Deadlines</dt><dd><span class="dl urgent">red</span> under 30 days, <span class="dl soon">orange</span> under 90, <span class="dl ok">green</span> 90 or more. A ⚠ date is probably a placeholder in the source data. The <b>Forge internal deadline</b> defaults to 2 weeks before submission (change the default on Forge profile, or set a date on the opportunity).</dd>
         <dt>Type</dt><dd><span class="mech sbir">SBIR</span> <span class="mech baa">BAA</span> <span class="mech cso">CSO</span> <span class="mech grant">Grant</span> <span class="mech coop">Coop. agreement</span> <span class="mech contract">Contract</span> <span class="mech fdn">Foundation</span> <span class="mech agr">Agreement</span> <span class="mech cong">Congressional</span> <span class="mech memb">Membership</span> and others. Filter by them with the Type menu.</dd>
@@ -5178,19 +5178,21 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
   function mountTagInputs(root = app) {
     root.querySelectorAll("textarea[data-tags]:not([data-mounted])").forEach((ta) => {
       ta.dataset.mounted = "1";
-      const line = ta.dataset.tags === "line", splitRe = line ? /[;\n]/ : /[,;\n]/, joiner = line ? "\n" : ", ";
-      const parse = (v) => String(v || "").split(splitRe).map((t) => t.trim().replace(/\s+/g, " ").slice(0, 80)).filter(Boolean);
+      // Typing or pasting always splits on Enter, comma, semicolon (DESIGN.md 4.2). Line-stored fields keep saved entries
+      // that contain commas whole, so existing data isn't split.
+      const line = ta.dataset.tags === "line", storeRe = line ? /\n/ : /[,;\n]/, splitRe = /[,;\n]/, joiner = line ? "\n" : ", ";
+      const parse = (v, re = splitRe) => String(v || "").split(re).map((t) => t.trim().replace(/\s+/g, " ").slice(0, 80)).filter(Boolean);
       const dedupe = (list) => list.filter((t, i) => list.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 60);
-      let tags = dedupe(parse(ta.value)), sugg = [], sel = -1;
+      let tags = dedupe(parse(ta.value, storeRe)), sugg = [], sel = -1;
       const disabled = ta.disabled, el = document.createElement("div");
       el.className = "taginput" + (disabled ? " ro" : "");
-      el.innerHTML = `<span class="tchips" style="display:contents"></span>${disabled ? "" : `<input type="text" id="${ta.id}-in" autocomplete="off" placeholder="${line ? "Type and press Enter" : "Type and press Enter or comma"}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${ta.id}-sugg"><ul class="tisugg" id="${ta.id}-sugg" role="listbox" hidden></ul>`}`;
+      el.innerHTML = `<span class="tchips" style="display:contents"></span>${disabled ? "" : `<input type="text" id="${ta.id}-in" autocomplete="off" placeholder="Type and press Enter or comma" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${ta.id}-sugg"><ul class="tisugg" id="${ta.id}-sugg" role="listbox" hidden></ul>`}`;
       ta.before(el);
       const box = el.querySelector(".tchips"), input = el.querySelector("input"), list = el.querySelector(".tisugg");
       const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
       const draw = () => { box.innerHTML = tags.map((t, i) => `<span class="tchip">${esc(t)}${disabled ? "" : `<button type="button" data-ti="${i}" aria-label="Remove ${esc(t)}">×</button>`}</span>`).join("") || (disabled ? `<span class="help">None</span>` : ""); };
       // Code that fills the field (Claude drafts, resume merges) sets .value; keep the chips in step.
-      Object.defineProperty(ta, "value", { configurable: true, get() { return proto.get.call(this); }, set(v) { proto.set.call(this, v); tags = dedupe(parse(v)); draw(); } });
+      Object.defineProperty(ta, "value", { configurable: true, get() { return proto.get.call(this); }, set(v) { proto.set.call(this, v); tags = dedupe(parse(v, storeRe)); draw(); } });
       const changed = () => { proto.set.call(ta, tags.join(joiner)); draw(); ta.dispatchEvent(new Event("input", { bubbles: true })); };
       const has = (t) => tags.some((x) => x.toLowerCase() === t.toLowerCase());
       const hide = () => { if (list) { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); } sel = -1; };
@@ -5219,7 +5221,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
           e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + sugg.length) % sugg.length;
           [...list.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === sel))); input.setAttribute("aria-activedescendant", `${ta.id}-o${sel}`); return;
         }
-        if (e.key === "Enter" || e.key === ";" || (!line && e.key === ",") || (e.key === "Tab" && input.value.trim())) {
+        if (e.key === "Enter" || e.key === ";" || e.key === "," || (e.key === "Tab" && input.value.trim())) {
           if (!input.value.trim() && sel < 0) { if (e.key === "Enter") e.preventDefault(); return; }
           e.preventDefault(); e.stopPropagation(); add(sel >= 0 ? sugg[sel] : input.value);
         } else if (e.key === "Backspace" && !input.value && tags.length) { tags.pop(); changed(); }
