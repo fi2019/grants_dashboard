@@ -1,6 +1,6 @@
 # Forge UI: design and interaction standard
 
-**Version 1.0 · from Forge Grants (Nov 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
+**Version 1.1 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
 
 The kit:
 
@@ -66,6 +66,9 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 | Yes / no / unknown checks | `.dots` with `.dot.pass` / `.fail` / `.unknown`, always with a text explanation on hover or nearby |
 | Lists and data | `.tablewrap` + `table` (uppercase mono headers, sortable headers show ▲/▼), `.list` for short lists |
 | Status messages | `.notice` (`.info`, `.good`, `.bad`); `.job` line under an action for progress and errors |
+| A step waiting for a choice | `.notice` explaining what to do first (4.12); `.notice.good` once chosen, linking onward |
+| Documents on a record | `.doclist` with a `.tag` label per document and a `.note` for type, pages and read status (4.14) |
+| Requirement coverage | table with `.pill.good` "✓ Covered", `.pill.bad` "✗ Missing", `.pill.info` "→ Outside" (4.13) |
 | Charts | Single-series bars (`.kbars`, or vertical year bars) in brand blue. No dual axes, no pie charts for more than 3 parts. |
 
 ## 4. Behavior rules
@@ -92,6 +95,8 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 
 ### 4.4 Saving, editing and confirmation
 - Edits stay local until **Save**; warn before leaving with unsaved changes; leaving a page with a draft saves it.
+- **What counts as unsaved:** typing into a form's fields. Searching, sorting, filtering or opening a file picker inside a form doesn't. Pages that save drafts on their own when you leave (such as a working draft) don't warn.
+- **Leaving with unsaved changes:** inside the app, a popup titled "Leave without saving?" with **Stay and keep editing** (default) and **Leave and discard changes**; closing or reloading the tab uses the browser's own warning. Saving or cancelling clears the warning.
 - **Two-step remove** for inline deletes: "Remove" → "Confirm remove" / "Cancel".
 - **Popup confirmation** (`FUI.confirm`, red title) before anything that overwrites work: replacing text with AI output, regenerating options someone already built on, deleting a document others rely on. Say exactly what will be lost ("replaces the text in 7 sections, 412 words").
 - Show progress and results inline in a `.job` line ("Saving…", "Saved.", "Couldn't save…").
@@ -118,6 +123,8 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 - Feedback goes in a light-yellow box (`.fbbox`); critical review (red team) in a light-red box (`.rtbox`), kept separate from the content itself.
 - Cite sources for research and lookups; show where each figure came from.
 - Background work (web research, lookups) is queued and its status shown ("queued", "working", "done"), with the expected time.
+- **More options add, they don't replace.** "Draft additional … with Claude" appends new options that differ from the ones already shown (cap the total, for example 12), and each option can be removed on its own (two-step remove). Never wipe options someone may have chosen or built on.
+- **Feedback on the user's own text** goes in the yellow feedback box with a rating word (Strong, Promising, Needs work, Off target), strengths, gaps, suggestions and what only the team can supply; when the text changes afterwards, the box says the feedback is out of date.
 
 ### 4.9 Verified figures
 - Numbers that must be exact (awards won, dollar totals) come **only from an uploaded source document**, are shown in a **green shaded `.verified` section** with a "✓ Verified" badge and the source named, and are re-checked every time the page loads.
@@ -132,6 +139,32 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 ### 4.11 Settings, theme and extras
 - Settings page (gear, bottom left): color theme (system / light / dark), sidebar width, feature toggles, and background-job status.
 - Optional: a holiday theme on U.S. federal holidays, toggled by clicking the logo.
+- **Schedules and automation page** (linked from Settings): every job that runs on its own, in one place, for the people operating the app. For each: when it runs (exact times and time zone), where it runs (cloud, scheduler, the browser), what it does step by step, what it changes, and its last run with counts and the last error. Show queued work for background workers ("Lookups: 1 queued"). List in-browser rules too (live updates, checks on load, time-based rules). When a schedule changes in the scheduler, update this page to match.
+
+### 4.12 Step-by-step workflows
+- Number the steps ("1. Team", "2. Concepts", "3. Working draft") and show them on one page in order.
+- A step that depends on a choice **waits for it**: until the choice is made, it shows only a short notice saying what to do first ("Select your starting draft or a concept in step 2 first."), not empty controls.
+- The chosen option is marked **Selected** with the orange edge; a green notice confirms it and links to the next step.
+- Switching the choice after later work has started asks for confirmation (4.4) and keeps the work already done.
+- Let people **start from their own material**: a large text box for their draft or notes, with Claude's feedback on it in the yellow feedback box (4.8). Their own draft can be selected like any Claude option.
+
+### 4.13 Templates built from documents
+For anything with a reusable shape (submission types, report formats, checklists):
+- Keep the templates in a **Settings section**: a table (name, format, size, how many items use it) and an editor (name, format, an outline with guidance per part and reorder/remove, length and limits, style rules, what reviewers look for). Built-in templates can be reset to default; the team's own can be deleted.
+- Each template takes **instructions for Claude** and **several documents** (rules, scoring, outline, template, examples), each with a label the user picks and can change. Documents are saved for the team as soon as they're uploaded.
+- **Build with Claude reviews the documents first**: per document, what it is, a suggested label (with a **Relabel** button when it differs) and the key requirements with their section. Then it builds the template to match the funder's template and rules exactly (same parts, order and count, the funder's names), cites the source for each part, and shows **requirement coverage** (✓ Covered, ✗ Missing, → Outside this template, for things prepared separately) and a verdict on the current template.
+- The result goes through compare-before-replace (4.8): **Use Claude's setup** fills the form; nothing is saved until Save.
+- A template's documents and instructions are the base whenever Claude later drafts, checks or reviews work that uses it.
+- When starting work that uses templates, **ask which template** before building anything; changing it later rebuilds the structure and keeps text already written (unmatched parts move to the end, with a confirmation).
+
+### 4.14 Records found or imported automatically
+For apps that scan sources or import records:
+- **Read the real document.** Follow the record's attachments and links (two pages deep) to the source document itself (the PDF, Word file or page) and read it, rather than relying on a summary. List templates and forms without reading them. Show a **documents list** on the record: a label (Notice, Template, Form, Other), the name as a link, the type, pages, whether it was read, and "couldn't read (reason)" when a site refused.
+- **Never create a duplicate.** Before adding, check: the same reference number (ignoring case, spaces and dashes); the same specific document or single-listing page; or a near-identical title from the same organization with the same deadline. A page several records share never counts, and different reference numbers or different deadlines are never merged. Link a duplicate to the existing record as **Also listed at** and fill blanks from it.
+- When a record the team added and an imported record are the same, show one: **the team's record if the team has worked on it** (decision, rating, submission), otherwise the imported one; a link to the hidden one explains where it went.
+- **Keep records current.** Re-check stored open records at their source on every run; show **Updates from the source** on the record ("Deadline: Jan 15 → Feb 26"); mark material changes for review again; close records whose deadline has passed.
+- Facts read from documents **fill blanks only** and never overwrite what a person entered.
+- Store a condensed copy of long documents (the opening plus the sections that decide fit and requirements) so stored data stays within size limits.
 
 ## 5. Accessibility and quality bar
 - Text contrast at least 4.5:1 in both themes; status is never color-alone (always text or an icon too).
@@ -148,3 +181,8 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 4. For the last-updated / pushed-to-GitHub header, add the `last-updated-header` kit.
 
 **With Claude Code:** copy this folder to `~/.claude/skills/forge-ui/` (all your projects on that computer) or a repo's `.claude/skills/forge-ui/`, then ask Claude to "build this with the Forge UI standard".
+
+## Changes
+
+- **1.1 (Dec 2026):** what counts as unsaved and the leave-without-saving popup (4.4); options add instead of replace, feedback on the user's own text (4.8); Schedules and automation page (4.11); step-by-step workflows (4.12); templates built from documents (4.13); records found or imported automatically (4.14); matching components.
+- **1.0 (Nov 2026):** first version.

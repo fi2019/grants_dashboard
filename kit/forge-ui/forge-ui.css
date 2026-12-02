@@ -204,6 +204,10 @@ dialog.fui-modal .btns { display: flex; flex-wrap: wrap; justify-content: flex-e
 .notice { font-size: 14px; padding: 8px 12px; border-radius: var(--r); background: var(--warn-bg); color: var(--warn) }
 .notice.info { background: var(--info-bg); color: var(--info) } .notice.good { background: var(--good-bg); color: var(--good) } .notice.bad { background: var(--bad-bg); color: var(--bad) }
 .alertbar { background: #D0021B; color: #fff; font-size: 14px; padding: 8px 16px }
+/* Documents on a record (DESIGN.md 4.14) and the automation page (4.11) */
+.doclist { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; font-size: 14px; overflow-wrap: anywhere }
+.autosteps { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px }
+.autostat { display: grid; gap: 4px; padding: 8px 10px; border-radius: 6px; background: var(--surface-2); font-size: 14px }
 .fbbox, .rtbox { display: grid; gap: 6px; border-radius: 6px; padding: 10px 12px; font-size: 14px; line-height: 1.5 }
 .fbbox { background: var(--fb-bg); color: var(--fb-ink); border: 1px solid var(--fb-line) }
 .rtbox { background: var(--rt-bg); color: var(--rt-ink); border: 1px solid var(--rt-line) }
