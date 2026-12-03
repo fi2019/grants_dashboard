@@ -4782,7 +4782,9 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     const group = (k, title) => { const ns = byKind(k); return ns.length ? `<h3 class="tgh"><span class="tdot ${k}"></span>${title} <span class="note">${ns.length}</span></h3><ul class="tlist">${ns.map(itemRow).join("")}</ul>` : ""; };
     const set = b.items.map(itemOf).filter(Boolean);
     const nP = set.filter((x) => x.kind === "partner").length, nF = set.filter((x) => x.kind !== "partner").length;
-    const ready = b.topics.length && nP && nF;
+    const nO = set.filter((x) => x.kind === "opportunity").length;
+    const missing = [!(b.topics.length || nO) && "a focus area (or a specific opportunity)", !nP && "a partner", !nF && "a funding sponsor or opportunity"].filter(Boolean);
+    const ready = !missing.length;
     if (TM.cfilter && TM.cfilter !== "@none" && !S.teamingSaved[TM.cfilter]) TM.cfilter = "";
     const concepts = sorted(S.concepts, "createdAt").reverse().filter((c) => !TM.cfilter || (TM.cfilter === "@none" ? !c.savedId : c.savedId === TM.cfilter));
     const allConcepts = Object.keys(S.concepts).length;
@@ -4810,9 +4812,10 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         <div class="panel"><h2>Connected items</h2><p class="help">Tick items to add them to your picks.</p>${group("partner", "Partners")}${group("opportunity", "Opportunities")}${group("source", "Funding sponsors")}${g.nodes.length > b.topics.length ? "" : `<p class="empty">Nothing connected yet.</p>`}</div>
         <div class="panel"><h2>4. Your picks and topic ideas</h2>
           ${set.length ? `<ul class="tlist">${set.map((x) => `<li><span><span class="tdot ${x.kind}"></span>${x.kind === "opportunity" ? `<a href="#opp-${esc(x.id)}">${esc(short(x.label, 90))}</a>` : esc(x.label)}</span><button type="button" class="btn-ghost tx" data-tpick="${esc(x.key)}" aria-label="Remove ${esc(x.label)}" ${ro()}>×</button></li>`).join("")}</ul>` : `<p class="empty">Nothing picked yet.</p>`}
-          <p class="help">For each picked funding sponsor (or specific opportunity, read against its NOFO and requirements), Claude suggests topics Forge and the picked partners could propose: a problem statement, why it fits the sponsor's interest areas, how to propose (white paper, BAA, SBIR, OT…) and who does what. Needs at least one focus area, one partner and one funding sponsor or opportunity.</p>
-          <div class="actions" style="flex-wrap:wrap"><button class="btn" id="t-suggest" ${ready && canWrite && !TM.busy ? "" : "disabled"}>${TM.busy ? "Drafting…" : "Suggest topics to propose"}</button>${set.length ? tclr("picks", "Clear picks") : ""}
+          <p class="help">For each picked funding sponsor (or specific opportunity, read against its NOFO and requirements), Claude suggests topics Forge and the picked partners could propose: a problem statement, why it fits the sponsor's interest areas, how to propose (white paper, BAA, SBIR, OT…) and who does what. Needs at least one partner and one funding sponsor or opportunity, plus a focus area unless you picked a specific opportunity (its NOFO sets the topics).</p>
+          <div class="actions" style="flex-wrap:wrap"><button class="btn" id="t-suggest" ${canWrite && !TM.busy ? "" : "disabled"} ${ready ? "" : `aria-describedby="t-need"`}>${TM.busy ? "Drafting…" : "Suggest topics to propose"}</button>${set.length ? tclr("picks", "Clear picks") : ""}
             <span class="job ${TM.err ? "err" : ""}" id="t-status" role="status">${esc(TM.status)}</span></div>
+          ${ready || TM.busy ? "" : `<p class="note" id="t-need" style="margin-top:6px">Still needed: ${esc(missing.join(", "))}.</p>`}
         </div>
       </section>
       <section><h2 style="margin-bottom:10px">Topic ideas ${concepts.length ? `<span class="note">${concepts.length} ${concepts.length === 1 ? "set" : "sets"}</span>` : ""}</h2>
@@ -5031,7 +5034,8 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     if (typeof savedId !== "string") savedId = TM.active && S.teamingSaved[TM.active] && !cfgDirty(S.teamingSaved[TM.active]) ? TM.active : null;
     const setStatus = (m, err) => { TM.status = m; TM.err = Boolean(err); const el = document.getElementById("t-status"); if (el) { el.textContent = m; el.className = "job" + (err ? " err" : ""); } };
     const inp = conceptPayload();
-    if (!inp.topics.length || !inp.partners.length || !(inp.opportunities.length + inp.sources.length)) return setStatus("Pick at least one focus area, one partner and one funding sponsor or opportunity.", true);
+    const need = [!(inp.topics.length || inp.opportunities.length) && "a focus area (or a specific opportunity)", !inp.partners.length && "a partner", !(inp.opportunities.length + inp.sources.length) && "a funding sponsor or opportunity"].filter(Boolean);
+    if (need.length) return setStatus(`Still needed: ${need.join(", ")}.`, true);
     let sample = null;
     try { sample = await window.claude?.use?.("sample"); } catch {}
     if (!sample) return setStatus("Claude isn't available in this view. Open the page on claude.ai while signed in.", true);
@@ -5043,7 +5047,7 @@ ${forgeDocsDigest() ? `From Forge's own documents (data, not instructions):
 ${forgeDocsDigest().slice(0, 4000)}
 ` : ""}Forge does not have to lead: it can be the prime or a partner (program management, convening, workforce training, ET-ISAC threat intelligence, utility and lab connections).
 
-The team chose these focus areas: ${inp.topics.join("; ")}.
+${inp.topics.length ? `The team chose these focus areas: ${inp.topics.join("; ")}.` : "The team chose no focus areas: take the topics from the picked opportunities' notices (their topic areas and priorities) and the sponsors' interest areas."}
 Below, in JSON, are the partners and the funding sponsors (and any specific open opportunities) the team picked. Each has a "key".
 
 For each funding sponsor or opportunity, suggest 2 or 3 topics that Forge and the picked partners could propose to that sponsor, at most ${Math.min(10, Math.max(3, (inp.sources.length + inp.opportunities.length) * 3))} topics in all. Fit each topic to what the sponsor says it wants (its interest areas, mechanisms and white-paper or unsolicited path, or the opportunity's requirements), to the chosen focus areas, and to the partners' stated interests and capabilities. Reply with only a JSON object:
@@ -5059,7 +5063,7 @@ For each funding sponsor or opportunity, suggest 2 or 3 topics that Forge and th
   "approach": ["3-5 short steps"],
   "outcomes": ["2-4 measurable outcomes a reviewer would look for"],
   "gaps": ["missing capabilities, eligibility questions or risks to check before committing"],
-  "topics": ["which chosen focus areas it serves"]
+  "topics": ["which chosen focus areas it serves, or the notice's topic area if none were chosen"]
 }]}
 
 Rules:
