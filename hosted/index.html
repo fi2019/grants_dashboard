@@ -959,6 +959,21 @@ a.tag.pclchip { text-transform: none; letter-spacing: 0; white-space: nowrap; co
 .stagemenu .presets { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line) }
 .stagemenu .presets .btn-ghost { padding: 2px 8px; font-size: 12px }
 .board.listmode { display: block; overflow: visible }
+/* Work page: board columns and lists scroll inside themselves with their headings kept in view; the page still scrolls around them. */
+.board:not(.listmode) .col { max-height: calc(100vh - 90px); overflow-y: auto; padding-top: 0 }
+.board:not(.listmode) .col { overflow-x: hidden; min-width: 0; scrollbar-width: thin }
+.board:not(.listmode) .col > * { min-width: 0 }
+.board:not(.listmode) .col > h2 { position: sticky; top: 0; z-index: 2; margin: 0 -10px; padding: 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); gap: 8px; align-items: baseline }
+.board:not(.listmode) .col > h2 .num { flex: none }
+.board .card { min-width: 0; overflow-wrap: break-word; grid-template-columns: minmax(0, 1fr) }
+.board .card select.move { min-width: 0; max-width: 100% }
+.board .card .cats .cat { white-space: normal; max-width: 100% }
+.board .card > span:first-child { flex-wrap: wrap }
+.board .card > span:first-child > .ttl { flex: 1 1 9em; min-width: 9em }
+.board .card .score { max-width: 100% }
+.board.listmode .tablewrap, #results .tablewrap, #sbresults .tablewrap { max-height: calc(100vh - 90px); overflow: auto }
+.board.listmode .tablewrap thead th, #results .tablewrap thead th, #sbresults .tablewrap thead th { position: sticky; top: 0; z-index: 3; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line) }
+.pipelist .pl-group th { position: sticky; top: calc(var(--thh, 34px) - 1px); z-index: 2 }
 .pipelist { width: 100%; font-size: 14px }
 .pipelist th, .pipelist td { vertical-align: top }
 .pipelist .pl-group th { background: var(--surface-2); font: 600 13px var(--display); text-align: left; padding: 8px 10px; border-top: 1px solid var(--line) }
@@ -2284,7 +2299,7 @@ ${String(text).slice(0, SEND_CHARS)}
   function subCardHtml(x) {
     const words = (x.sections || []).reduce((n, s) => n + (String(s.text || "").trim().match(/\S+/g) || []).length, 0);
     const team = (x.partners || []).length + (x.consortia || []).length;
-    return `<div class="card subcard" data-subcard="${esc(x.id)}">
+    return `<div class="card subcard" ${db && canWrite ? `draggable="true"` : ""} data-subcard="${esc(x.id)}">
       <span style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><a class="ttl" href="${subLink(x.id)}">${esc(x.title)}</a>${gatePill(gateOf(x))}</span>
       <span class="sbcardtags">${subTypeTag(x)}${x.trackNo ? `<span class="note mono">${esc(x.trackNo)}</span>` : ""}</span>
       <span class="note">${x.o ? `For <a href="#opp-${esc(x.o.id)}">${esc(short(x.o.title, 70))}</a>` : esc(x.oppTitle || "")}</span>
@@ -2362,7 +2377,7 @@ ${String(text).slice(0, SEND_CHARS)}
           ${(() => { const ss = subsFor(o.id).filter((x) => x.status !== "archived"); return ss.length && show === "opps" ? `<span class="note">📝 ${ss.map((x) => `<a href="${subLink(x.id)}">Submission: ${gateLabel(gateOf(x))}</a> ${subTypeTag(x)}`).join(" · ")}</span>` : ""; })()}
           ${canMove ? `<select class="move" data-move="${o.id}" aria-label="Move ${esc(o.title)} to another stage">${STAGES.map((st) => `<option value="${st}" ${st === c ? "selected" : ""}>${st === c ? "Move to…" : LABEL[st]}</option>`).join("")}</select>` : ""}
         </div>`;
-      }).join("") : `<p class="empty" style="font-size:13px">${canMove && show !== "subs" ? "Drop a card here." : "Nothing here."}</p>`}</div>`;
+      }).join("") : `<p class="empty" style="font-size:13px">${canMove ? "Drop a card here." : "Nothing here."}</p>`}</div>`;
     }).join("");
   }
   function boardCountText() {
@@ -2383,7 +2398,7 @@ ${String(text).slice(0, SEND_CHARS)}
     const canMove = Boolean(db && canWrite);
     return `${workHead(`<p class="sub" style="margin:4px 0 0">${WORK_SUB[pview()]} ${canMove ? "Drag a card to another column, or use its Move menu. Every move is saved for the whole team and recorded in History." : storeState === "ready" ? "View only. Ask the owner for Contributor access to move cards." : "Connecting to shared data…"}</p>`, `<span class="sub" id="board-count">${boardCountText()}</span>`)}
       ${topSectionHtml("board")}
-      ${canMove && pshow() !== "subs" && pview() !== "list" && !(visCols().includes("new") && visCols().includes("declined")) ? `<div class="dropstrips">${visCols().includes("new") ? "" : `<div class="dropstrip" data-col="new"><b>Back to New</b> · drop here to take a card out of the pipeline</div>`}${visCols().includes("declined") ? "" : `<div class="dropstrip" data-col="declined"><b>No-go</b> · drop here to decline</div>`}</div>` : ""}
+      ${canMove && pview() !== "list" && !(visCols().includes("new") && visCols().includes("declined")) ? `<div class="dropstrips">${visCols().includes("new") ? "" : `<div class="dropstrip" data-col="new"><b>Back to New</b> · drop here to take a card out of the pipeline</div>`}${visCols().includes("declined") ? "" : `<div class="dropstrip" data-col="declined"><b>No-go</b> · drop here to decline</div>`}</div>` : ""}
       <div id="hiddenwrap">${hiddenNote()}</div>
       <div class="board${pview() === "list" ? " listmode" : ""}" id="board">${boardHtml()}</div>
       <p class="help">To add an opportunity to the pipeline, switch to <b>▤ Full list</b>, open it and choose Go or set its stage.</p>`;
@@ -2394,8 +2409,10 @@ ${String(text).slice(0, SEND_CHARS)}
     const c = document.getElementById("board-count"); if (c) c.textContent = boardCountText();
     const hw = document.getElementById("hiddenwrap"); if (hw) hw.innerHTML = hiddenNote();
     document.querySelectorAll(".pshow label").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked));
-    enhanceTables(b);
+    enhanceTables(b); stickyGroups();
   }
+  // In the list view the stage rows stick just under the column headings, so set their offset from the heading row's height.
+  function stickyGroups() { document.querySelectorAll(".pipelist").forEach((t) => t.style.setProperty("--thh", (t.tHead?.offsetHeight || 34) + "px")); }
 
   // Move a card: write only the stage, keep owner/notes/date, and log it.
   async function moveCard(id, stage) {
@@ -8691,7 +8708,7 @@ ${read.clean.slice(0, 60000)}
     app.innerHTML = r.startsWith("opp-") ? viewDetail(r.slice(4)) : r.startsWith("sub-") ? viewSubmission(decodeURIComponent(r.slice(4))) : r.startsWith("partner-") ? viewPartnerDetail(decodeURIComponent(r.slice(8))) : (VIEWS[r] || viewDashboard)();
     if (r === "teaming") mountTeamGraph(); else tSim?.stop();
     mountTagInputs();
-    enhanceTables();
+    enhanceTables(); stickyGroups();
   }
   const saveFilters = () => { try { localStorage.setItem("fg-filters", JSON.stringify(ui)); } catch {} };
   const CLEAR = { q: "", min: "", agency: "", stage: "", cat: "", role: "", mech: "", owner: "", tc: "", src: "", partner: false, clean: false, closed: false, stars: "", starBasis: ui.starBasis || "mine", unrated: true, prio: "", lead: "", stype: "", fver: false };
@@ -9267,8 +9284,8 @@ ${read.clean.slice(0, 60000)}
   });
 
   app.addEventListener("dragstart", (e) => {
-    const card = e.target.closest?.(".card[data-card]"); if (!card) return;
-    dragId = card.dataset.card; card.classList.add("dragging");
+    const card = e.target.closest?.(".card[data-card], .card[data-subcard]"); if (!card || card.getAttribute("draggable") !== "true") return;
+    dragId = card.dataset.card || "sub:" + card.dataset.subcard; card.classList.add("dragging");
     e.dataTransfer.effectAllowed = "move";
     try { e.dataTransfer.setData("text/plain", dragId); } catch {}
   });
@@ -9279,6 +9296,10 @@ ${read.clean.slice(0, 60000)}
   app.addEventListener("dragover", (e) => {
     const zone = dragId && e.target.closest?.("[data-col]"); if (!zone) return;
     e.preventDefault(); e.dataTransfer.dropEffect = "move";
+    // Long columns scroll on their own: near a column's top or bottom edge, scroll it; near the window's edge, scroll the page.
+    const r = zone.getBoundingClientRect();
+    if (zone.classList.contains("col")) { if (e.clientY < r.top + 50) zone.scrollTop -= 14; else if (e.clientY > r.bottom - 50) zone.scrollTop += 14; }
+    if (e.clientY < 60) scrollBy(0, -16); else if (e.clientY > innerHeight - 60) scrollBy(0, 16);
     document.querySelectorAll(".over").forEach((x) => x !== zone && x.classList.remove("over"));
     zone.classList.add("over");
   });
@@ -9287,7 +9308,7 @@ ${read.clean.slice(0, 60000)}
     const zone = e.target.closest?.("[data-col]"); if (!zone || !dragId) return;
     e.preventDefault(); zone.classList.remove("over");
     const id = dragId; dragId = null; heldRender = false;
-    moveCard(id, zone.dataset.col);
+    if (id.startsWith("sub:")) setSubStatus(id.slice(4), zone.dataset.col); else moveCard(id, zone.dataset.col);
   });
   let typing;
   app.addEventListener("input", (e) => {
