@@ -5290,7 +5290,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     if (!db || !canWrite) return;
     const title = val("sb-new-title"), kind = val("sb-new-kind") || "work";
     if (kind === "iarpa") await startIarpaDraft(NEW_SB.oppId, title); else await startSubmission(NEW_SB.oppId, kind.startsWith("t:") ? kind.slice(2) : null, title);
-    Object.assign(NEW_SB, { q: "", oppId: null });
+    Object.assign(NEW_SB, { q: "", oppId: null, title: "" });
   }
   // Submissions shown on the Submissions page: the shared filters, then the chosen sort.
   const subsShown = (all) => all.filter(subMatcher()).sort(listCompare(sortKeyOf("subs"), sortDir("subs"), true));
@@ -5316,27 +5316,24 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         <td data-sv="${esc(x.createdAt || "")}">${x.createdAt ? fmtDate(x.createdAt) : ""}</td><td>${esc(teamNames(x).slice(1).join("; "))}</td><td>${interestSummary(x.interest)}</td></tr>`; };
     const subTable = (rows) => `<div class="tablewrap"><table class="sbtable" data-tkey="submissions-list"><thead><tr><th>Tracking #</th><th>Submission</th><th>Type</th><th>Status</th><th>Priority</th><th>Forge lead</th><th>Opportunity</th><th>Deadline</th><th>Team size</th><th>Updated</th>
       <th data-opt>Notice number</th><th data-opt>Agency</th><th data-opt>Sponsor</th><th data-opt>Forge's role</th><th data-opt>Words</th><th data-opt>Drive folder</th><th data-opt>Created</th><th data-opt>Team</th><th data-opt>Partner interest</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
-    const oq = NEW_SB.q.trim().toLowerCase(), ores = oq ? OPPS.filter((z) => [z.title, z.number, z.agency].join(" ").toLowerCase().includes(oq)).slice(0, 8) : [];
+    const oq = NEW_SB.q.trim().toLowerCase();
+    // With IARPA Marketplace picked and nothing typed yet, suggest the IARPA Solutions Marketplace opportunities.
+    const ores = oq ? OPPS.filter((z) => [z.title, z.number, z.agency].join(" ").toLowerCase().includes(oq)).slice(0, 8)
+      : NEW_SB.kind === "iarpa" ? OPPS.filter((z) => isIarpaMarketplace(z) && stageOf(z) !== "declined").sort((a, b) => a.title.localeCompare(b.title)).slice(0, 8) : [];
     const no = NEW_SB.oppId && OPPS.find((z) => z.id === NEW_SB.oppId);
     const startHtml = !NEW_SB.open ? "" : `<section class="panel" id="sb-start"><div class="tbar"><h2 style="margin:0">Start a submission</h2><button type="button" class="btn-ghost btn-sm" data-sbstartjump="0">Close</button></div>
       <form id="sb-new-form" class="sbnew">
         <label>Type<select id="sb-new-kind" ${ro()}><option value="work" ${NEW_SB.kind === "work" ? "selected" : ""}>Submission work (concepts, then a working draft)</option>${types.map((t) => `<option value="t:${esc(t.id)}" ${NEW_SB.kind === "t:" + t.id ? "selected" : ""}>Submission work · ${esc(t.name)}</option>`).join("")}<option value="iarpa" ${NEW_SB.kind === "iarpa" ? "selected" : ""}>IARPA Marketplace (5-slide package and form)</option></select></label>
-        <label class="wide">Submission name<input id="sb-new-title" maxlength="200" placeholder="${no ? "Leave blank to name it after the opportunity" : "e.g. Grid OT security workforce pilot"}" ${ro()}></label>
+        <label class="wide">Submission name<input id="sb-new-title" maxlength="200" value="${esc(NEW_SB.title || "")}" placeholder="${no ? "Leave blank to name it after the opportunity" : "e.g. Grid OT security workforce pilot"}" ${ro()}></label>
         <div class="wide"><span class="hdlbl">Opportunity (optional)</span>${no ? `<div class="hdlink"><a href="#opp-${esc(no.id)}">${esc(short(no.title, 100))}</a>${no.number ? ` <span class="mono note">${esc(no.number)}</span>` : ""}<button type="button" class="btn-ghost btn-sm" data-sbnewopp="">Change</button></div>`
           : `<div class="picker"><input id="sb-new-oq" placeholder="Search opportunities by title, number or agency…" value="${esc(NEW_SB.q)}" autocomplete="off" aria-label="Link an opportunity" ${ro()}>${ores.length ? `<ul>${ores.map((z) => `<li><button type="button" data-sbnewopp="${esc(z.id)}">${esc(short(z.title, 90))}${z.number ? ` <span class="note mono">${esc(z.number)}</span>` : ""}</button></li>`).join("")}</ul>` : ""}</div>`}</div>
         <div class="wide btns"><button class="btn" ${ro()}>Start submission</button><span class="note">It gets the next tracking number. Linking an opportunity brings in its notice number, sponsor and teaming partners (or the Teaming idea's team).</span></div>
       </form></section>`;
-    // IARPA Solutions Marketplace opportunities to start from, when looking at IARPA submissions.
-    const iaOpps = OPPS.filter((o) => isIarpaMarketplace(o) && stageOf(o) !== "declined").sort((a, b) => a.title.localeCompare(b.title));
-    const iaHtml = ui.stype === "iarpa" ? `<section class="panel"><h2>IARPA Marketplace opportunities</h2>${iaOpps.length ? `<div class="iastart">${iaOpps.map((o) => { const k = all.filter((x) => x.kind === "iarpa" && x.oppId === o.id).length;
-        return `<div class="iarow"><div><a href="#opp-${esc(o.id)}"><b>${esc(o.title)}</b></a><div class="note">${esc(o.agency || "")} · ${pill(stageOf(o))}${k ? ` · ${k} IARPA submission${k === 1 ? "" : "s"}` : ""}</div></div><button class="btn${k ? "-ghost" : ""}" data-iarpastart="${esc(o.id)}" ${ro()}>${k ? "Start another" : "Start"}</button></div>`; }).join("")}</div>`
-      : `<p class="empty">No IARPA Solutions Marketplace opportunities yet. Add one on Opportunities, or use + Start a submission without an opportunity.</p>`}</section>` : "";
     return `<div class="head"><div><h1>Submissions</h1><span class="sub">Every submission in one place: the team, status, priority and Forge lead, with the working draft or IARPA package underneath.</span></div><button type="button" class="btn" data-sbstartjump="1" aria-expanded="${Boolean(NEW_SB.open)}" ${ro()}>+ Start a submission</button></div>
       ${topSectionHtml("subs")}
       ${startHtml}
       <div id="sbresults"><p class="note sbcount"><span class="num">${rows.length}</span> of ${all.filter((x) => gateOf(x) !== "archived").length} active submissions shown</p>
-      ${rows.length ? subTable(rows) : `<p class="panel empty">${all.length ? "No submissions match these filters." : "No submissions yet. Use + Start a submission, or start one from an opportunity's page."}</p>`}
-      ${iaHtml}</div>
+      ${rows.length ? subTable(rows) : `<p class="panel empty">${all.length ? "No submissions match these filters." : "No submissions yet. Use + Start a submission, or start one from an opportunity's page."}</p>`}</div>
       <p class="help" style="margin-top:12px">Submission types (formats, outlines, rules and reference documents) are managed in <a href="#subtypes">Settings → Submission types</a>.</p>`;
   }
   function viewSubmission(id) {
@@ -5489,7 +5486,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     return true;
   }
   function subChange(t) {
-    if (t.id === "sb-new-kind") { NEW_SB.kind = t.value; return true; }
+    if (t.id === "sb-new-kind") { NEW_SB.kind = t.value; NEW_SB.title = val("sb-new-title"); render(); return true; }
     if (t.id === "sb-ref" && SB.id) { const files = [...t.files]; t.value = ""; if (files.length) addRefDocs(SB.id, files); return true; }
     if (!route().startsWith("sub-") || !SB.edit) return false;
     return false;
@@ -8226,7 +8223,7 @@ ${read.clean.slice(0, 60000)}
     return false;
   }
 
-  const VIEWS = { todos: viewTodos, messages: viewMessages, reports: viewReports, "iarpa-start": () => { ui.stype = "iarpa"; return viewSubmissions(); }, automation: viewAutomation, settings: viewSettings, submissions: viewSubmissions, help: viewHelp, teaming: viewTeaming, opportunities: viewOpportunities, pipeline: viewPipeline, federal: viewFederal, report: viewReport, profile: viewProfile, staff: viewStaff, subtypes: viewSubtypesSet, personas: viewPersonas, history: viewHistory, sources: viewSources, partners: viewPartners, categories: viewCategories };
+  const VIEWS = { todos: viewTodos, messages: viewMessages, reports: viewReports, "iarpa-start": () => { Object.assign(NEW_SB, { open: true, kind: "iarpa" }); return viewSubmissions(); }, automation: viewAutomation, settings: viewSettings, submissions: viewSubmissions, help: viewHelp, teaming: viewTeaming, opportunities: viewOpportunities, pipeline: viewPipeline, federal: viewFederal, report: viewReport, profile: viewProfile, staff: viewStaff, subtypes: viewSubtypesSet, personas: viewPersonas, history: viewHistory, sources: viewSources, partners: viewPartners, categories: viewCategories };
   // Header: the later of when this page was published and when the scan last published data.
   // Red banner above the header for 10 hours after someone presses Refresh on the dashboard.
   const BANNER_MS = 10 * 3600e3;
@@ -8716,7 +8713,7 @@ ${read.clean.slice(0, 60000)}
     }
     if (ds.setperms) { (async () => { const note = document.getElementById("set-permnote"); try { const pm = await window.claude?.use?.("permissions"); if (!pm) throw new Error(); await pm.manage(); } catch { if (note) note.textContent = "Open the artifact's Permissions menu in Claude to change these."; } })(); return; }
     if (ds.sbtab !== undefined) { ui.stype = ds.sbtab; saveFilters(); if (route() === "iarpa-start") location.hash = "#submissions"; else render(); return; }
-    if (ds.sbnewopp !== undefined) { NEW_SB.oppId = ds.sbnewopp || null; NEW_SB.q = ""; const k = val("sb-new-kind"); if (k) NEW_SB.kind = k; render(); document.getElementById(NEW_SB.oppId ? "sb-new-title" : "sb-new-oq")?.focus(); return; }
+    if (ds.sbnewopp !== undefined) { NEW_SB.oppId = ds.sbnewopp || null; NEW_SB.q = ""; const k = val("sb-new-kind"); if (k) NEW_SB.kind = k; NEW_SB.title = val("sb-new-title"); render(); document.getElementById(NEW_SB.oppId ? "sb-new-title" : "sb-new-oq")?.focus(); return; }
     if (ds.sbstartjump) { NEW_SB.open = ds.sbstartjump === "1"; render(); if (NEW_SB.open) { document.getElementById("sb-start")?.scrollIntoView({ block: "start", behavior: "smooth" }); setTimeout(() => document.getElementById("sb-new-title")?.focus(), 300); } return; }
     if (hdClick(t, ds)) return;
     if (ds.intset) { const [k, id, pid, v] = ds.intset.split("|"); intSet(k, id, pid, v); return; }
