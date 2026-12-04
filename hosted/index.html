@@ -215,7 +215,7 @@ button:disabled { opacity: .5; cursor: not-allowed }
 .dl { font: 12px var(--mono); white-space: nowrap } .dl.urgent { color: var(--bad) } .dl.soon { color: var(--warn) } .dl.ok { color: var(--good) } .dl.none { color: var(--muted) } .dl.flag { color: var(--warn) }
 .pill { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 9px; white-space: nowrap; background: var(--idle-bg); color: var(--muted) }
 .pill.screening, .pill.scanning { background: var(--info-bg); color: var(--info) } .pill.internal_review { background: var(--warn-bg); color: var(--warn) }
-.pill.go, .pill.drafting, .pill.awarded { background: var(--good-bg); color: var(--good) } .pill.submitted, .pill.in_review { background: var(--info-bg); color: var(--info) }
+.pill.go, .pill.drafting, .pill.awarded { background: var(--good-bg); color: var(--good) } .pill.in_review { background: var(--warn-bg); color: var(--warn) } .pill.submitted { background: var(--info-bg); color: var(--info) }
 .tag { display: inline-block; font: 500 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; background: var(--navy-ink); color: var(--surface) }
 .dots { display: flex; gap: 4px } .dot { width: 10px; height: 10px; border-radius: 50% } .dot.pass { background: var(--good) } .dot.fail { background: var(--bad) } .dot.unknown { background: var(--line) }
 
@@ -1250,7 +1250,7 @@ input.mcemail { width: 100%; min-width: 180px }
 
 <script>
 (() => {
-  const STAGES = ["new","screening","scanning","internal_review","go","drafting","submitted","in_review","awarded","not_awarded","withdrawn","declined"];
+  const STAGES = ["new","screening","scanning","internal_review","go","drafting","in_review","submitted","awarded","not_awarded","withdrawn","declined"];
   const LABEL = { new:"New", screening:"Screening", scanning:"Scanning for researchers", internal_review:"Internal review", go:"Go", drafting:"Drafting", submitted:"Submitted", in_review:"In review", awarded:"Awarded", not_awarded:"Not awarded", withdrawn:"Withdrawn", declined:"No-go" };
   const OPEN = ["new","screening","scanning","internal_review","go","drafting"];
   const DAY = 86400000;
@@ -1724,12 +1724,12 @@ input.mcemail { width: 100%; min-width: 180px }
   function pipelineResultsHtml() {
     const st = (o) => stageOf(o), won = OPPS.filter((o) => st(o) === "awarded"), lost = OPPS.filter((o) => st(o) === "not_awarded");
     const decided = won.length + lost.length, rate = decided ? Math.round((won.length / decided) * 100) : null;
-    const pending = OPPS.filter((o) => ["submitted", "in_review"].includes(st(o))), pendAmt = pending.reduce((t, o) => t + (o.awardCeiling || 0), 0);
+    const pending = OPPS.filter((o) => st(o) === "submitted"), pendAmt = pending.reduce((t, o) => t + (o.awardCeiling || 0), 0);
     const working = OPPS.filter((o) => ["go", "drafting"].includes(st(o))), review = OPPS.filter((o) => ["screening", "scanning", "internal_review"].includes(st(o)));
     const pt = new Map();
     OPPS.forEach((o) => { const s2 = st(o); if (!["awarded", "not_awarded", "submitted", "in_review", "go", "drafting"].includes(s2)) return;
       (S.decisions[o.id]?.partners || []).filter((pid) => S.partners[pid]).forEach((pid) => { const r = pt.get(pid) || { pid, won: 0, lost: 0, pending: 0, working: 0 };
-        if (s2 === "awarded") r.won++; else if (s2 === "not_awarded") r.lost++; else if (s2 === "submitted" || s2 === "in_review") r.pending++; else r.working++; pt.set(pid, r); }); });
+        if (s2 === "awarded") r.won++; else if (s2 === "not_awarded") r.lost++; else if (s2 === "submitted") r.pending++; else r.working++; pt.set(pid, r); }); });
     const partners = [...pt.values()].sort((a, b) => (b.won + b.pending + b.working) - (a.won + a.pending + a.working)).slice(0, 8);
     const tile = (k, v, s2) => `<a class="stat" href="#pipeline"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s2}</div></a>`;
     return `<section class="sysres"><div class="tbar"><h2 class="sec-title" style="margin:0">From the pipeline <span class="note" style="font-weight:400">· calculated from Pipeline stages, not verified against a document</span></h2><a class="note" href="#pipeline">Pipeline →</a></div>
@@ -1748,12 +1748,12 @@ input.mcemail { width: 100%; min-width: 180px }
   function revenuePanel(open, base = OPPS) {
     const sum = (xs) => xs.reduce((t, o) => t + (o.awardCeiling || 0), 0);
     const missing = (xs) => xs.filter((o) => !o.awardCeiling).length;
-    const pursuing = base.filter((o) => ["go","drafting","submitted","in_review"].includes(stageOf(o)) && (["submitted", "in_review"].includes(stageOf(o)) || (daysUntil(o.closeDate) ?? 0) >= 0));
+    const pursuing = base.filter((o) => ["go","drafting","submitted","in_review"].includes(stageOf(o)) && (stageOf(o) === "submitted" || (daysUntil(o.closeDate) ?? 0) >= 0));
     const review = open.filter((o) => ["screening","scanning","internal_review"].includes(stageOf(o)));
     const high = open.filter(isHigh);
     const cell = (k, xs, sub, lead) => `<div><div class="k">${k}</div><div class="v ${lead ? "lead" : ""}">${money(sum(xs))}</div><div class="s">${xs.length} ${xs.length === 1 ? "opportunity" : "opportunities"}${missing(xs) ? ` · ${missing(xs)} with no ceiling listed` : ""}${sub ? ` · ${sub}` : ""}</div></div>`;
     return `<section class="panel"><h2>Potential revenue to Forge</h2>
-      <div class="revenue">${cell("Pursuing (Go, Drafting, Submitted, In review)", pursuing, "", true)}${cell("Under review", review, "Screening or internal review")}${cell("High match (6+)", high, "Open, evaluated by Claude")}${cell("All open listings", open, "")}</div>
+      <div class="revenue">${cell("Pursuing (Go, Drafting, In review, Submitted)", pursuing, "", true)}${cell("Under review", review, "Screening or internal review")}${cell("High match (6+)", high, "Open, evaluated by Claude")}${cell("All open listings", open, "")}</div>
       <p class="help" style="margin-top:8px">Totals add up each opportunity's award ceiling, the most a single award can be. Actual awards are often lower, and listings without a ceiling count as $0.</p></section>`;
   }
 
@@ -2267,11 +2267,11 @@ ${String(text).slice(0, SEND_CHARS)}
   }
 
   // ---------- pipeline / federal / report (unchanged logic, new deadline display) ----------
-  const BOARD_COLS = ["screening", "scanning", "internal_review", "go", "drafting", "submitted", "in_review", "awarded", "not_awarded", "withdrawn"];
+  const BOARD_COLS = ["screening", "scanning", "internal_review", "go", "drafting", "in_review", "submitted", "awarded", "not_awarded", "withdrawn"];
   // Stages shown on the Pipeline (board columns or list groups). Default: the working pipeline, without New and No-go.
   const visCols = () => Array.isArray(ui.pstages) ? STAGES.filter((st) => ui.pstages.includes(st)) : BOARD_COLS;
-  const KEEP_PAST = ["submitted", "in_review", "awarded", "not_awarded", "withdrawn", "declined"];   // stages that keep cards after the deadline passes
-  const STAGE_PRESETS = [["all", "All stages", STAGES], ["default", "Pipeline (default)", BOARD_COLS], ["active", "In progress", ["screening", "scanning", "internal_review", "go", "drafting"]], ["outcomes", "Outcomes", ["submitted", "in_review", "awarded", "not_awarded", "withdrawn", "declined"]]];
+  const KEEP_PAST = ["submitted", "awarded", "not_awarded", "withdrawn", "declined"];   // stages that keep cards after the deadline passes
+  const STAGE_PRESETS = [["all", "All stages", STAGES], ["default", "Pipeline (default)", BOARD_COLS], ["active", "In progress", ["screening", "scanning", "internal_review", "go", "drafting", "in_review"]], ["outcomes", "Outcomes", ["submitted", "awarded", "not_awarded", "withdrawn", "declined"]]];
   let stageMenuOpen = false;
   function stagePickHtml() {
     const vis = visCols();
@@ -2283,7 +2283,7 @@ ${String(text).slice(0, SEND_CHARS)}
           return `<label><input type="checkbox" name="pstage" value="${st}" ${vis.includes(st) ? "checked" : ""}> ${LABEL[st]} <span class="note">${n}</span></label>`; }).join("")}
       </div></details>`;
   }
-  const DONE = ["submitted", "in_review", "awarded", "not_awarded"];
+  const DONE = ["submitted", "awarded", "not_awarded"];
   function boardCards() {
     const m = matcher(true);
     // Active columns hide opportunities whose deadline passed (unless "Include past deadlines"); outcome columns keep everything.
@@ -4580,7 +4580,7 @@ Opportunity: ${JSON.stringify(o ? { title: o.title, agency: o.agency, descriptio
   // submissions/<id>.iaFeedback: { result, round, ratings{problem,merit,impact,pricing}, comments, session, docName, docText, at, by }
   // submissions/<id>.iaPlan: Claude's fixes from that feedback. A resubmission is a copy with form.subtype "resub" and resubmissionOf.
   const IAF = { open: false, edit: null, status: "", err: false };
-  const iaShowsFeedback = (x) => ["submitted", "final"].includes(x.status) || x.iaFeedback || ["submitted", "in_review", "awarded", "not_awarded"].includes(oppOf(x) ? stageOf(oppOf(x)) : "");
+  const iaShowsFeedback = (x) => ["submitted", "final"].includes(x.status) || x.iaFeedback || ["submitted", "awarded", "not_awarded"].includes(oppOf(x) ? stageOf(oppOf(x)) : "");
   function iaFbStatus(msg, err) { IAF.status = msg; IAF.err = Boolean(err); const el = document.getElementById("iaf-status"); if (el) { el.textContent = msg; el.className = "job" + (err ? " err" : ""); } }
   const IA_FIELDS = { "info.title": "Slide 1 title", "entity.intent": "Slide 2 intent", "entity.background": "Slide 2 background", "entity.partnerships": "Slide 2 partnerships", "entity.capabilities": "Slide 2 capabilities",
     "overview.problem": "Slide 4 problem", "overview.impact": "Slide 4 impact", "overview.approach": "Slide 4 technical approach", "overview.innovative": "Slide 4 innovative", "overview.feasible": "Slide 4 feasible", "overview.achievable": "Slide 4 achievable",
@@ -4684,13 +4684,13 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
   // sponsor, Google Drive folder), the notice box on the right, then the team's comments. Fields save as soon as they change.
   const SUB_PRIORITY = { high: "High", medium: "Medium", low: "Low" };
   const GATES = [...STAGES, "archived"];
-  const GATE_FROM_STATUS = { concept: "screening", drafting: "drafting", review: "drafting", final: "drafting", submitted: "submitted", archived: "archived" };
-  const STATUS_FROM_GATE = { new: "concept", screening: "concept", scanning: "concept", internal_review: "concept", go: "concept", drafting: "drafting", submitted: "submitted", in_review: "submitted", awarded: "submitted", not_awarded: "submitted", withdrawn: "final", declined: "final", archived: "archived" };
+  const GATE_FROM_STATUS = { concept: "screening", drafting: "drafting", review: "in_review", final: "drafting", submitted: "submitted", archived: "archived" };
+  const STATUS_FROM_GATE = { new: "concept", screening: "concept", scanning: "concept", internal_review: "concept", go: "concept", drafting: "drafting", in_review: "review", submitted: "submitted", awarded: "submitted", not_awarded: "submitted", withdrawn: "final", declined: "final", archived: "archived" };
   // A submission linked to an opportunity shares its pipeline stage; Archived only hides the submission.
   // An umbrella opportunity (one call with many submissions, like the IARPA Solutions Marketplace) lets each submission keep its own status.
   const perSub = (o) => Boolean(o?.manual?.perSubmission);
   const gateOf = (x) => { if (!x) return "screening"; if (x.gate === "archived" || (!x.gate && x.status === "archived")) return "archived"; const o = oppOf(x); return o && !perSub(o) ? stageOf(o) : x.gate || GATE_FROM_STATUS[x.status] || "screening"; };
-  const SUBMITTED_GATES = ["submitted", "in_review", "awarded", "not_awarded"];
+  const SUBMITTED_GATES = ["submitted", "awarded", "not_awarded"];
   const subDate = (s) => s ? fmtDate(String(s).length === 10 ? s + "T12:00:00" : s) : "";
   const gateLabel = (g) => g === "archived" ? "Archived" : LABEL[g] || g;
   const gatePill = (g) => g === "archived" ? `<span class="pill">Archived</span>` : pill(g);
@@ -6555,8 +6555,8 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
         <tr><td><span class="pill internal_review">Internal review</span></td><td>Being weighed for a go/no-go, usually with an internal deadline.</td></tr>
         <tr><td><span class="pill go">Go</span></td><td>Forge will pursue it. Assign owners and partners.</td></tr>
         <tr><td><span class="pill drafting">Drafting</span></td><td>The submission is being written.</td></tr>
-        <tr><td><span class="pill submitted">Submitted</span></td><td>Sent to the sponsor.</td></tr>
-        <tr><td><span class="pill in_review">In review</span></td><td>The sponsor is reviewing it (for example, it passed a compliance check or reached evaluation); waiting for a decision.</td></tr>
+        <tr><td><span class="pill in_review">In review</span></td><td>The draft is written and being reviewed before it goes out.</td></tr>
+        <tr><td><span class="pill submitted">Submitted</span></td><td>Sent; waiting for a decision.</td></tr>
         <tr><td><span class="pill awarded">Awarded</span> / <span class="pill not_awarded">Not awarded</span></td><td>The outcome.</td></tr>
         <tr><td><span class="pill withdrawn">Withdrawn</span></td><td>Forge pulled out after starting. Duplicate a withdrawn submission to reuse its work.</td></tr>
         <tr><td><span class="pill declined">No-go</span></td><td>Forge decided not to pursue it (or withdrew).</td></tr>
@@ -7021,7 +7021,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     const histFor = (x) => hist.filter((h) => h.kind === "submission" && (h.targetName === x.title || (x.oppId && h.targetId === x.oppId)));
     const isSubmittedChange = (h) => (h.changes || []).some((c) => /^(status|stage)$/.test(c.field) && /submitted/i.test(String(c.to)));
     const touched = subs.filter((x) => inR(x.createdAt) || inR(x.updatedAt) || histFor(x).length);
-    const submitted = subs.filter((x) => ["submitted", "in_review", "awarded", "not_awarded"].includes(gateOf(x)) && (histFor(x).some(isSubmittedChange) || hist.some((h) => h.kind === "decision" && x.oppId && h.targetId === x.oppId && isSubmittedChange(h)) || (gateOf(x) === "submitted" && inR(x.updatedAt))));
+    const submitted = subs.filter((x) => ["submitted", "awarded", "not_awarded"].includes(gateOf(x)) && (histFor(x).some(isSubmittedChange) || hist.some((h) => h.kind === "decision" && x.oppId && h.targetId === x.oppId && isSubmittedChange(h)) || (gateOf(x) === "submitted" && inR(x.updatedAt))));
     const allowed = opts.subIds ? new Set(opts.subIds) : null, oppOk = opts.oppIds ? new Set(opts.oppIds) : null;
     const describe = (x) => { const o = oppOf(x), src = x.sourceId && S.sources[x.sourceId];
       return { tracking: x.trackNo || "", title: x.title, type: subKindName(x), status: gateLabel(gateOf(x)), priority: SUB_PRIORITY[x.priority || "medium"], forgeLead: staffLabel(x.leadId) || "",
@@ -7034,7 +7034,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
       awarded: dec.filter((h) => to(h, /^awarded$/i)).length, notAwarded: dec.filter((h) => to(h, /not awarded/i)).length,
       movedToGo: dec.filter((h) => to(h, /^go$/i)).length, noGo: dec.filter((h) => to(h, /no-go/i)).length,
       opportunitiesAdded: oppOk ? 0 : [...Object.values(S.manual), ...Object.values(S.proposals)].filter((d) => inR(d.createdAt)).length, teamChanges: hist.length };
-    const upcoming = subs.filter((x) => !["submitted", "in_review", "awarded", "not_awarded", "withdrawn", "declined", "archived"].includes(gateOf(x))).map((x) => ({ x, o: oppOf(x) }))
+    const upcoming = subs.filter((x) => !["submitted", "awarded", "not_awarded", "withdrawn", "declined", "archived"].includes(gateOf(x))).map((x) => ({ x, o: oppOf(x) }))
       .filter(({ o }) => o?.closeDate && o.closeDate >= period.end && Date.parse(o.closeDate) - Date.parse(period.end) < 60 * 86400000).map(({ x, o }) => ({ tracking: x.trackNo, title: x.title, deadline: fmtDate(o.closeDate) }));
     // Pipeline: the opportunities in scope (or, unscoped, the ones Forge is actively pursuing), with stage, deadline, team and interest.
     const pipe = OPPS.filter((o) => oppOk ? oppOk.has(o.id) : MSG_ACTIVE.includes(stageOf(o))).slice(0, 40).map((o) => { const t = teamFor(o), d = S.decisions[o.id] || {};
