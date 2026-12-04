@@ -1320,7 +1320,7 @@ input.mcemail { width: 100%; min-width: 180px }
   const names = {}, avatars = {};
   // Opportunities opens at Fit 4+ and 2+ stars (unrated still shown); the Pipeline keeps its own fit and rating filters (pmin, pstars).
   const OPP_DEFAULTS = { min: "4", stars: "2", unrated: true };
-  const ui = { q: "", min: OPP_DEFAULTS.min, agency: "", stage: "", cat: "", role: "", mech: "", owner: "", tc: "", partner: false, clean: false, closed: false, stars: OPP_DEFAULTS.stars, pmin: "", pstars: "", starBasis: "mine", unrated: true, sort: "fit", psort: "deadline", dcat: "", dcsort: "open" };
+  const ui = { q: "", min: OPP_DEFAULTS.min, agency: "", stage: "", cat: "", role: "", mech: "", owner: "", tc: "", partner: false, clean: false, closed: false, stars: OPP_DEFAULTS.stars, pmin: "", pstars: "", starBasis: "mine", unrated: true, sort: "fit", psort: "deadline", dcat: "", dcsort: "open", prio: "", lead: "", stype: "", fver: false, smin: "", sstars: "", sstage: "", sclosed: true, ssort: "updated" };
   try { Object.assign(ui, JSON.parse(localStorage.getItem("fg-filters") || "{}")); } catch {}
   // One-time move to the new defaults: Opportunities at Fit 4+ / 2+ stars, Pipeline fit and rating cleared.
   ui.dcat = "";   // the dashboard no longer has a category focus
@@ -1707,30 +1707,87 @@ input.mcemail { width: 100%; min-width: 180px }
   // Where an opportunity came from, for the Source filter.
   const srcOf = (o) => o.source === "teaming" ? "teaming" : o.source === "manual" ? (o.manual?.import === "asana" ? "asana" : "manual") : "scan";
   const SRC_FILTER = [["", "All sources"], ["scan", "Scanned listings"], ["asana", "From Asana"], ["manual", "Added by the team"], ["teaming", "Team concepts"]];
-  function matcher(board) {
-    const q = ui.q.trim().toLowerCase(), min = Number((board ? ui.pmin : ui.min) || 0), stars = board ? ui.pstars : ui.stars;
-    const catKw = ui.cat === "@mine" ? myCats().flatMap((c) => c.keywords || []) : ui.cat ? (S.categories[ui.cat]?.keywords || []) : null;
+  // ---------- one filter bar for Opportunities, Pipeline and Submissions ----------
+  // Most filters are shared by the three pages. Fit, rating, stage, "include closed" and sort are kept per page.
+  const FK = { opps: { min: "min", stars: "stars", sort: "sort", dir: "sortDir", closed: "closed" }, board: { min: "pmin", stars: "pstars", sort: "psort", dir: "psortDir", closed: "closed" }, subs: { min: "smin", stars: "sstars", sort: "ssort", dir: "ssortDir", closed: "sclosed" } };
+  const fpage = () => route() === "pipeline" ? "board" : route() === "submissions" || route() === "iarpa-start" ? "subs" : "opps";
+  const PRIO_ORD = { high: 1, medium: 2, low: 3 };
+  const subPrio = (x) => x.priority || "medium";
+  // The submissions that speak for each opportunity: the latest version of each, not archived.
+  function liveSubsByOpp() {
+    const m = new Map();
+    for (const [id, x] of Object.entries(S.submissions)) { if (!x.oppId || gateOf(x) === "archived" || !isLatestSub(id)) continue; if (!m.has(x.oppId)) m.set(x.oppId, []); m.get(x.oppId).push({ id, ...x }); }
+    return m;
+  }
+  let LSB = null;   // liveSubsByOpp, cached for one pass of sorting
+  const liveSubsCached = () => { if (!LSB) { LSB = liveSubsByOpp(); setTimeout(() => { LSB = null; }, 0); } return LSB; };
+  // An opportunity's priority is the highest priority among its submissions (it has none until a submission is started).
+  const oppPrio = (subs) => subs?.length ? subs.map(subPrio).sort((a, b) => PRIO_ORD[a] - PRIO_ORD[b])[0] : null;
+  const subTypeKey = (x) => x.kind === "iarpa" ? "iarpa" : x.typeId ? "t:" + x.typeId : "work";
+  const typeMatch = (x, k) => k === "work" ? x.kind !== "iarpa" : subTypeKey(x) === k;   // "work" covers every Submission work type
+  const leadMatch = (x, v) => v === "@me" ? Boolean(x.leadId) && x.leadId === staffOfUser(me) : v === "@none" ? !x.leadId : x.leadId === v;
+  const PIPE_ACTIVE = ["screening", "scanning", "internal_review", "go", "drafting"];
+  function ownerMatch(o, v) {
+    const ow = o ? ownersOf(o) : [];
+    return v === "@me" ? ow.includes(me) : v === "@none" ? !ow.length : v === "@nonepipe" ? !ow.length && Boolean(o) && PIPE_ACTIVE.includes(stageOf(o)) : ow.includes(v);
+  }
+  // A submission's own priority, Forge lead and type ("No submission yet" choices only apply to opportunities).
+  const subOwnOk = (x) => (!ui.prio || ui.prio === "@none" || subPrio(x) === ui.prio) && (!ui.lead || leadMatch(x, ui.lead)) && (!ui.stype || ui.stype === "@none" || typeMatch(x, ui.stype));
+  // Filters that describe the opportunity itself.
+  function oppAttrOk(o, catKw) {
+    if (ui.agency && agencyOf(o)?.id !== ui.agency) return false;
+    if (catKw && !hits(o, catKw).length) return false;
+    if (ui.partner && !partnersFor(o).length) return false;
+    if (ui.clean && realCriteria(o).some((c) => c.status === "fail")) return false;
+    if (ui.mech && !mechsOf(o).includes(ui.mech)) return false;
+    // Team concepts are topic ideas moved forward from the Teaming page.
+    if (ui.tc === "hide" && o.source === "teaming") return false;
+    if (ui.tc === "only" && o.source !== "teaming") return false;
+    if (ui.src && srcOf(o) !== ui.src) return false;
+    if (ui.role && !(roleOf(o) === ui.role || (roleOf(o) === "either" && (ui.role === "lead" || ui.role === "partner")))) return false;
+    return true;
+  }
+  function oppScoreOk(o, min, stars) {
+    // Items nobody has scored yet (no Claude score and no keyword pre-score, e.g. Asana records) aren't hidden by the fit filter.
+    if (min && o.source !== "teaming" && fit(o) != null && fit(o) < min) return false;
+    if (stars) { const r = ui.starBasis === "team" ? (teamAvg(o)?.avg || 0) : myRating(o); if (r ? r < Number(stars) : !ui.unrated) return false; }
+    return true;
+  }
+  // Submissions page: the submission's own fields, plus the opportunity filters applied to its linked opportunity.
+  function subMatcher() {
+    const q = ui.q.trim().toLowerCase(), min = Number(ui.smin || 0), stars = ui.sstars, catKw = catKeywords(ui.cat);
+    const oppOnly = Boolean(ui.agency || catKw || ui.partner || ui.clean || ui.mech || ui.src || ui.tc === "only" || ui.role);
+    return (x) => {
+      const o = oppOf(x), g = gateOf(x);
+      if (!ui.fver && !isLatestSub(x.id)) return false;
+      if (ui.sstage ? g !== ui.sstage : g === "archived") return false;
+      if (!ui.sclosed && o && !KEEP_PAST.includes(g) && (daysUntil(o.closeDate) ?? 0) < 0) return false;
+      if (!subOwnOk(x)) return false;
+      if (ui.owner && !ownerMatch(o, ui.owner)) return false;
+      if (o ? !oppAttrOk(o, catKw) || !oppScoreOk(o, min, stars) : oppOnly) return false;
+      if (q && ![x.title, x.trackNo, x.oppTitle, x.summary, o?.number, o ? textOf(o) : "", ...(x.partners || []).map(partnerLabel), ...(x.people || []).map((p) => p.name)].join(" ").toLowerCase().includes(q)) return false;
+      return true;
+    };
+  }
+  function matcher(page, ownSubs = true) {
+    if (page === true) page = "board"; else if (!page) page = "opps";
+    const K = FK[page] || FK.opps, board = page === "board";
+    const q = ui.q.trim().toLowerCase(), min = Number(ui[K.min] || 0), stars = ui[K.stars];
+    const catKw = catKeywords(ui.cat);
+    const subsBy = ownSubs && (ui.prio || ui.lead || ui.stype) ? liveSubsByOpp() : null;
     return (o) => {
       if (!board) {
         if (!ui.closed && !ui.stage && !isOpen(o)) return false;
         if (ui.stage && stageOf(o) !== ui.stage) return false;
       }
-      // Items nobody has scored yet (no Claude score and no keyword pre-score, e.g. Asana records) aren't hidden by the fit filter.
-      if (min && o.source !== "teaming" && fit(o) != null && fit(o) < min) return false;
-      if (ui.agency && agencyOf(o)?.id !== ui.agency) return false;
-      if (catKw && !hits(o, catKw).length) return false;
-      if (ui.partner && !partnersFor(o).length) return false;
-      if (ui.clean && realCriteria(o).some((c) => c.status === "fail")) return false;
-      if (ui.mech && !mechsOf(o).includes(ui.mech)) return false;
-      // Team concepts are topic ideas moved forward from the Teaming page.
-      if (ui.tc === "hide" && o.source === "teaming") return false;
-      if (ui.tc === "only" && o.source !== "teaming") return false;
-      if (ui.src && srcOf(o) !== ui.src) return false;
-      if (ui.owner) { const ow = ownersOf(o); if (ui.owner === "@me" ? !ow.includes(me) : ui.owner === "@none" ? ow.length > 0 : ui.owner === "@nonepipe" ? ow.length > 0 || !["screening", "scanning", "internal_review", "go", "drafting"].includes(stageOf(o)) : !ow.includes(ui.owner)) return false; }
-      if (ui.role && !(roleOf(o) === ui.role || (roleOf(o) === "either" && (ui.role === "lead" || ui.role === "partner")))) return false;
-      if (stars) {
-        const r = ui.starBasis === "team" ? (teamAvg(o)?.avg || 0) : myRating(o);
-        if (r ? r < Number(stars) : !ui.unrated) return false;
+      if (!oppScoreOk(o, min, stars) || !oppAttrOk(o, catKw)) return false;
+      if (ui.owner && !ownerMatch(o, ui.owner)) return false;
+      // Priority, Forge lead and submission type come from the opportunity's submissions.
+      if (subsBy) {
+        const ss = subsBy.get(o.id) || [];
+        if (ui.prio && (ui.prio === "@none" ? ss.length : !ss.some((x) => subPrio(x) === ui.prio))) return false;
+        if (ui.lead && !ss.some((x) => leadMatch(x, ui.lead))) return false;
+        if (ui.stype && (ui.stype === "@none" ? ss.length : !ss.some((x) => typeMatch(x, ui.stype)))) return false;
       }
       if (q && !textOf(o).includes(q) && !(o.number || "").toLowerCase().includes(q)) return false;
       return true;
@@ -1748,25 +1805,37 @@ input.mcemail { width: 100%; min-width: 180px }
     stage: ["Stage", (a, b) => STAGES.indexOf(stageOf(a)) - STAGES.indexOf(stageOf(b)) || byFit(a, b)] };
   // Opportunities list sorting: a key plus a direction. Each key compares in ascending order; the direction flips it.
   // Missing values (no deadline, no rating, no score) always go last.
-  const SORT_LIST = { fit: "Fit", rating: "Team rating", deadline: "Deadline", stage: "Stage", ceiling: "Award ceiling", category: "Category (grouped)" };
-  const SORT_DEFAULT_DIR = { fit: "desc", rating: "desc", deadline: "asc", stage: "asc", ceiling: "desc", category: "asc" };
-  const sortDir = () => ui.sortDir || SORT_DEFAULT_DIR[ui.sort] || "desc";
+  const SORT_LIST = { fit: "Fit", rating: "Team rating", deadline: "Deadline", stage: "Stage", priority: "Priority", ceiling: "Award ceiling", category: "Category (grouped)", updated: "Last updated" };
+  const SORT_DEFAULT_DIR = { fit: "desc", rating: "desc", deadline: "asc", stage: "asc", priority: "asc", ceiling: "desc", category: "asc", updated: "desc" };
+  const SORT_FALLBACK = { opps: "fit", board: "deadline", subs: "updated" };
+  const sortKeyOf = (page = fpage()) => SORT_LIST[ui[FK[page].sort]] ? ui[FK[page].sort] : SORT_FALLBACK[page];
+  const sortDir = (page = fpage()) => ui[FK[page].dir] || SORT_DEFAULT_DIR[sortKeyOf(page)] || "desc";
+  const timeOf = (v) => { const t = Date.parse(v || ""); return Number.isNaN(t) ? null : t; };
   const SORT_KEY = {
     fit: (o) => fit(o), rating: (o) => teamAvg(o)?.avg ?? null, ceiling: (o) => o.awardCeiling || null,
     deadline: (o) => { const t = Date.parse(o.closeDate || ""); return Number.isNaN(t) ? null : t; },
     stage: (o) => STAGES.indexOf(stageOf(o)), category: (o) => catsFor(o)[0]?.name ?? null,
+    priority: (o) => PRIO_ORD[oppPrio(liveSubsCached().get(o.id))] ?? null, updated: (o) => timeOf(S.decisions[o.id]?.updatedAt),
   };
-  function listCompare(key, dir) {
-    const get = SORT_KEY[key] || SORT_KEY.fit, sign = dir === "asc" ? 1 : -1;
+  // The same sort keys for a submission, read from the submission or its linked opportunity.
+  const SUB_SORT_KEY = {
+    fit: (x) => { const o = oppOf(x); return o ? fit(o) : null; }, rating: (x) => { const o = oppOf(x); return o ? teamAvg(o)?.avg ?? null : null; },
+    ceiling: (x) => oppOf(x)?.awardCeiling || null, deadline: (x) => timeOf(oppOf(x)?.closeDate), stage: (x) => GATES.indexOf(gateOf(x)),
+    category: (x) => { const o = oppOf(x); return o ? catsFor(o)[0]?.name ?? null : null; }, priority: (x) => PRIO_ORD[subPrio(x)], updated: (x) => timeOf(x.updatedAt || x.createdAt),
+  };
+  function listCompare(key, dir, forSubs = false) {
+    const keys = forSubs ? SUB_SORT_KEY : SORT_KEY, get0 = keys[key] || keys.fit, sign = dir === "asc" ? 1 : -1, memo = new Map();
+    const get = (a) => { if (!memo.has(a)) memo.set(a, get0(a)); return memo.get(a); };
+    const tie = forSubs ? (a, b) => String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || "")) : (a, b) => byFit(a, b) || byDeadline(a, b);
     return (a, b) => {
       const x = get(a), y = get(b);
-      if (x == null || y == null) return x == null && y == null ? byFit(a, b) : x == null ? 1 : -1;
+      if (x == null || y == null) return x == null && y == null ? tie(a, b) : x == null ? 1 : -1;
       const c = typeof x === "string" ? x.localeCompare(y) : x - y;
-      return c * sign || byFit(a, b) || byDeadline(a, b);
+      return c * sign || tie(a, b);
     };
   }
   const sortSelect = (id, cur, keys) => `<select id="${id}" aria-label="Sort by">${keys.map((k) => `<option value="${k}" ${cur === k ? "selected" : ""}>Sort: ${SORTS[k][0]}</option>`).join("")}</select>`;
-  const filtered = () => OPPS.filter(matcher(false)).sort(listCompare(SORT_LIST[ui.sort] ? ui.sort : "fit", sortDir()));
+  const filtered = () => OPPS.filter(matcher("opps")).sort(listCompare(sortKeyOf("opps"), sortDir("opps")));
   // Opportunities list: one table, or one table per category when sorted by category.
   let resLimit = 300;
   function resultsHtml(items) {
@@ -1783,27 +1852,38 @@ input.mcemail { width: 100%; min-width: 180px }
   }
   const anyFilter = () => Boolean(ui.src || ui.tc || ui.owner || ui.q || ui.min || ui.agency || ui.cat || ui.role || ui.mech || ui.stars || ui.partner || ui.clean);
 
-  function filtersHtml(board) {
+  function filtersHtml(page) {
+    if (page === true) page = "board"; else if (!page) page = "opps";
+    const K = FK[page], subsPg = page === "subs", board = page === "board";
     const opt = (v, l, cur) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(l)}</option>`;
-    return `<div class="panel filters" id="filters">
-        <input id="f-q" placeholder="Search title, agency, number…" value="${esc(ui.q)}" aria-label="Search">
-        <select id="f-min" aria-label="Fit">${(() => { const v = board ? ui.pmin : ui.min; return opt("", "Any fit", v) + opt(8, "Strong (8+)", v) + opt(6, "Good (6+)", v) + opt(4, "Possible (4+)", v); })()}</select>
+    const allSubs = Object.values(S.submissions), types = stdTypes();
+    const leadIds = [...new Set(allSubs.map((x) => x.leadId).filter((id) => id && S.staff[id]))].sort((a, b) => staffLabel(a).localeCompare(staffLabel(b)));
+    const ownerIds = [...new Set(Object.values(S.decisions).flatMap((d) => d.owners || []))].sort((a, b) => (names[a] || "").localeCompare(names[b] || ""));
+    const prioV = subsPg && ui.prio === "@none" ? "" : ui.prio, stypeV = subsPg && ui.stype === "@none" ? "" : ui.stype;
+    const stageCtl = board ? stagePickHtml() : `<select id="f-stage" aria-label="Stage">${subsPg ? opt("", "All active stages", ui.sstage) + GATES.map((g) => opt(g, gateLabel(g), ui.sstage)).join("") : opt("", "Open stages", ui.stage) + STAGES.map((st) => opt(st, LABEL[st], ui.stage)).join("")}</select>`;
+    const sk = sortKeyOf(page), dir = sortDir(page);
+    return `<div class="panel filters" id="filters" data-fpage="${page}">
+        <input id="f-q" placeholder="${subsPg ? "Search name, tracking number, title, agency, partner…" : "Search title, agency, number…"}" value="${esc(ui.q)}" aria-label="Search">
+        <select id="f-min" aria-label="Fit">${(() => { const v = ui[K.min]; return opt("", "Any fit", v) + opt(8, "Strong (8+)", v) + opt(6, "Good (6+)", v) + opt(4, "Possible (4+)", v); })()}</select>
         <select id="f-agency" aria-label="Agency">${opt("", "All agencies", ui.agency)}${META.profile.federalAgencies.map((a) => opt(a.id, a.name, ui.agency)).join("")}</select>
         <select id="f-cat" aria-label="Category">${opt("", "All categories", ui.cat)}${me ? opt("@mine", "My categories", ui.cat) : ""}${sorted(S.categories).map((c) => opt(c.id, c.name, ui.cat)).join("")}</select>
-        ${board ? "" : `<select id="f-stage" aria-label="Stage">${opt("", "Open stages", ui.stage)}${STAGES.map((st) => opt(st, LABEL[st], ui.stage)).join("")}</select>`}
-        <select id="f-stars" aria-label="Minimum stars">${(() => { const v = board ? ui.pstars : ui.stars; return opt("", "Any rating", v) + [1, 2, 3, 4].map((n) => opt(n, `${n}+ stars`, v)).join("") + opt(5, "5 stars", v); })()}</select>
+        ${stageCtl}
+        <select id="f-prio" aria-label="Priority">${opt("", "Any priority", prioV)}${Object.entries(SUB_PRIORITY).map(([k, l]) => opt(k, `Priority: ${l}`, prioV)).join("")}${subsPg ? "" : opt("@none", "No submission yet", prioV)}</select>
+        <select id="f-stars" aria-label="Minimum stars">${(() => { const v = ui[K.stars]; return opt("", "Any rating", v) + [1, 2, 3, 4].map((n) => opt(n, `${n}+ stars`, v)).join("") + opt(5, "5 stars", v); })()}</select>
         <select id="f-basis" aria-label="Whose rating">${opt("mine", "My rating", ui.starBasis)}${opt("team", "Team average", ui.starBasis)}</select>
         <label title="Show opportunities nobody has rated yet (or you haven't, for My rating)"><input type="checkbox" id="f-unrated" ${ui.unrated ? "checked" : ""}> Include unrated</label>
-        <select id="f-mech" aria-label="Opportunity type">${opt("", "Any type", ui.mech)}${MECH_ORDER.map((m) => opt(m, m, ui.mech)).join("")}</select>
+        <select id="f-mech" aria-label="Funding type">${opt("", "Any funding type", ui.mech)}${MECH_ORDER.map((m) => opt(m, m, ui.mech)).join("")}</select>
+        <select id="f-stype" aria-label="Submission type">${opt("", "Any submission type", stypeV)}${opt("work", "Submission work (all)", stypeV)}${types.map((t) => opt("t:" + t.id, `Submission work · ${t.name}`, stypeV)).join("")}${opt("iarpa", "IARPA Marketplace", stypeV)}${subsPg ? "" : opt("@none", "No submission yet", stypeV)}</select>
         <select id="f-src" aria-label="Source">${SRC_FILTER.map(([v, l]) => opt(v, l, ui.src || "")).join("")}</select>
         <select id="f-tc" aria-label="Team concepts from Teaming">${opt("", "Team concepts: show", ui.tc)}${opt("hide", "Team concepts: hide", ui.tc)}${opt("only", "Team concepts only", ui.tc)}</select>
-        <select id="f-owner" aria-label="Owner">${(() => { const ids = [...new Set(Object.values(S.decisions).flatMap((d) => d.owners || []))].sort((a, b) => (names[a] || "").localeCompare(names[b] || ""));
-          return opt("", "Any owner", ui.owner) + (me ? opt("@me", "Assigned to me", ui.owner) : "") + opt("@none", "Unassigned", ui.owner) + opt("@nonepipe", "Unassigned in the pipeline", ui.owner) + ids.map((id) => opt(id, names[id] || (id === me ? "You" : "Team member"), ui.owner)).join(""); })()}</select>
+        <select id="f-owner" aria-label="Owner">${opt("", "Any owner", ui.owner)}${me ? opt("@me", "Assigned to me", ui.owner) : ""}${opt("@none", "Unassigned", ui.owner)}${opt("@nonepipe", "Unassigned in the pipeline", ui.owner)}${ownerIds.map((id) => opt(id, names[id] || (id === me ? "You" : "Team member"), ui.owner)).join("")}</select>
+        <select id="f-lead" aria-label="Forge lead">${opt("", "Any Forge lead", ui.lead)}${me && staffOfUser(me) ? opt("@me", "I'm the lead", ui.lead) : ""}${opt("@none", "No lead set", ui.lead)}${leadIds.map((id) => opt(id, `Lead: ${staffLabel(id)}`, ui.lead)).join("")}</select>
         <select id="f-role" aria-label="Forge's role">${opt("", "Lead or partner", ui.role)}${opt("lead", "Forge can lead", ui.role)}${opt("partner", "Partner role", ui.role)}${opt("unclear", "Lead: check notice", ui.role)}</select>
         <label><input type="checkbox" id="f-partner" ${ui.partner ? "checked" : ""}> Partner match</label>
         <label><input type="checkbox" id="f-clean" ${ui.clean ? "checked" : ""}> No failed criteria</label>
-        <label><input type="checkbox" id="f-closed" ${ui.closed ? "checked" : ""}> ${board ? "Include past deadlines" : "Include closed"}</label>
-        ${board ? sortSelect("f-psort", ui.psort, ["deadline", "fit", "rating", "category"]) : `<span class="sortbox"><select id="f-sort" aria-label="Sort by">${Object.entries(SORT_LIST).map(([k, l]) => `<option value="${k}" ${ui.sort === k ? "selected" : ""}>Sort: ${l}</option>`).join("")}</select><button type="button" class="btn-ghost" id="f-sortdir" aria-label="Sort direction: ${sortDir() === "asc" ? "ascending" : "descending"}" title="Switch between ascending and descending">${sortDir() === "asc" ? "↑ Ascending" : "↓ Descending"}</button></span>`}
+        <label><input type="checkbox" id="f-closed" ${ui[K.closed] ? "checked" : ""}> ${page === "opps" ? "Include closed" : "Include past deadlines"}</label>
+        ${page === "opps" ? "" : `<label title="Show earlier versions of submissions, not just the latest"><input type="checkbox" id="f-fver" ${ui.fver ? "checked" : ""}> Earlier versions</label>`}
+        <span class="sortbox"><select id="f-sort" aria-label="Sort by">${Object.entries(SORT_LIST).map(([k, l]) => `<option value="${k}" ${sk === k ? "selected" : ""}>Sort: ${page !== "opps" && k === "category" ? "Category" : l}</option>`).join("")}</select><button type="button" class="btn-ghost" id="f-sortdir" aria-label="Sort direction: ${dir === "asc" ? "ascending" : "descending"}" title="Switch between ascending and descending">${dir === "asc" ? "↑ Ascending" : "↓ Descending"}</button></span>
         <button class="btn-ghost" id="f-reset" type="button">Reset</button>
       </div>`;
   }
@@ -1961,7 +2041,7 @@ ${String(text).slice(0, SEND_CHARS)}
       <div class="head"><div><h1>Opportunities</h1><span class="sub"><span class="num">${items.length}</span> shown · * keyword pre-score, not yet evaluated by Claude</span></div>
         ${addOpp.open ? "" : `<button class="btn" data-addopp="1" ${ro()}>+ Add an opportunity</button>`}</div>
       ${addOpp.open ? addOppHtml() : ""}
-      ${filtersHtml(false)}
+      ${filtersHtml("opps")}
       ${workloadHtml(OPPS.filter(isOpen), false)}
       <div class="legend"><span>Type: <span class="mech sbir">SBIR</span> <span class="mech baa">BAA</span> <span class="mech grant">Grant</span> <span class="mech contract">Contract</span></span><span>Role: <span class="role lead">Forge can lead</span> <span class="role partner">Partner role</span> <span class="role unclear">Lead: check notice</span></span><span>Criteria: no cash match · indirect costs · operating expenses · open solicitation (<a href="#help" data-helpgo="criteria">how it's calculated</a>)</span>
         <span><i class="dot pass"></i>yes</span><span><i class="dot fail"></i>no</span><span><i class="dot unknown"></i>not stated</span>
@@ -2153,9 +2233,9 @@ ${String(text).slice(0, SEND_CHARS)}
   // Submissions on the board: placed by their status, which is the pipeline gate (a linked one follows its opportunity's stage).
   const onBoard = (x) => gateOf(x) !== "archived";
   function boardSubs() {
-    const m = matcher(true);
+    const m = matcher("board", false);
     return Object.entries(S.submissions).map(([id, x]) => ({ id, ...x })).filter(onBoard).map((x) => ({ ...x, o: oppOf(x), col: gateOf(x) }))
-      .filter((x) => visCols().includes(x.col) && (!x.o || ((DONE.includes(x.col) || ui.closed || (daysUntil(x.o.closeDate) ?? 0) >= 0) && m(x.o))));
+      .filter((x) => visCols().includes(x.col) && (ui.fver || isLatestSub(x.id)) && subOwnOk(x) && (!ui.owner || ownerMatch(x.o, ui.owner)) && (!x.o || ((DONE.includes(x.col) || ui.closed || (daysUntil(x.o.closeDate) ?? 0) >= 0) && m(x.o))));
   }
   const pshow = () => ["opps", "subs"].includes(ui.pshow) ? ui.pshow : "";
   function subCardHtml(x) {
@@ -2187,9 +2267,9 @@ ${String(text).slice(0, SEND_CHARS)}
   function pipeListHtml() {
     const show = pshow(), canMove = Boolean(db && canWrite);
     const active = show === "subs" ? [] : boardCards(), subs = show === "opps" ? [] : boardSubs();
-    const sorter = ui.psort === "deadline" ? byDeadline : (SORTS[ui.psort] || SORTS.fit)[1];
+    const sorter = listCompare(sortKeyOf("board"), sortDir("board")), subSorter = listCompare(sortKeyOf("board"), sortDir("board"), true);
     const rows = visCols().map((c) => {
-      const cards = active.filter((o) => stageOf(o) === c).sort(sorter), sc = subs.filter((x) => x.col === c);
+      const cards = active.filter((o) => stageOf(o) === c).sort(sorter), sc = subs.filter((x) => x.col === c).sort(subSorter);
       if (!cards.length && !sc.length) return "";
       const oppRow = (o) => { const d = S.decisions[o.id] || {}, own = (d.owners || []).length ? ownerNames(d.owners).join(", ") : d.owner || "";
         return `<tr><td class="pl-t"><a href="#opp-${esc(o.id)}">${esc(o.title)}</a><div class="pl-meta">${o.source === "teaming" || o.source === "manual" ? srcTag(o) : ""}${mechHtml(o)}<span class="note">${esc(o.agency || "")}</span></div></td>
@@ -2208,9 +2288,10 @@ ${String(text).slice(0, SEND_CHARS)}
     const active = show === "subs" ? [] : boardCards(), subs = show === "opps" ? [] : boardSubs();
     const canMove = Boolean(db && canWrite);
     if (!visCols().length) return `<p class="panel empty">No stages are selected. Pick some from the Stages menu.</p>`;
+    const sorter = listCompare(sortKeyOf("board"), sortDir("board")), subSorter = listCompare(sortKeyOf("board"), sortDir("board"), true);
     return visCols().map((c) => {
-      const cards = active.filter((o) => stageOf(o) === c).sort(ui.psort === "deadline" ? byDeadline : (SORTS[ui.psort] || SORTS.fit)[1]);
-      const scards = subs.filter((x) => x.col === c).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      const cards = active.filter((o) => stageOf(o) === c).sort(sorter);
+      const scards = subs.filter((x) => x.col === c).sort(subSorter);
       const n = cards.length + scards.length;
       return `<div class="col" data-col="${c}"><h2>${LABEL[c]} <span class="num" style="color:var(--muted)">${n}</span></h2>${scards.map(subCardHtml).join("")}${n ? cards.map((o) => {
         const d = S.decisions[o.id] || {};
@@ -2242,9 +2323,8 @@ ${String(text).slice(0, SEND_CHARS)}
     return `<div class="head"><div><h1>Pipeline</h1><p class="sub" style="margin:4px 0 0">${canMove ? "Drag a card to another column, or use its Move menu. Every move is saved for the whole team and recorded in History." : storeState === "ready" ? "View only. Ask the owner for Contributor access to move cards." : "Connecting to shared data…"}</p></div>
         <span class="sub" id="board-count">${boardCountText()}</span></div>
       <div class="pviewrow"><div class="pshow pview" role="radiogroup" aria-label="View">${[["board", "▦ Board"], ["list", "☰ List"]].map(([v, l]) => `<label class="${pview() === v ? "on" : ""}"><input type="radio" name="pview" value="${v}" ${pview() === v ? "checked" : ""}> ${l}</label>`).join("")}</div>
-      ${stagePickHtml()}
       <div class="pshow" role="radiogroup" aria-label="Show on the board">${[["", "Opportunities and submissions"], ["opps", "Opportunities only"], ["subs", "Submissions only"]].map(([v, l]) => `<label class="${pshow() === v ? "on" : ""}"><input type="radio" name="pshow" value="${v}" ${pshow() === v ? "checked" : ""}> ${l}</label>`).join("")}</div></div>
-      ${filtersHtml(true)}
+      ${filtersHtml("board")}
       ${canMove && pshow() !== "subs" && pview() !== "list" && !(visCols().includes("new") && visCols().includes("declined")) ? `<div class="dropstrips">${visCols().includes("new") ? "" : `<div class="dropstrip" data-col="new"><b>Back to New</b> · drop here to take a card out of the pipeline</div>`}${visCols().includes("declined") ? "" : `<div class="dropstrip" data-col="declined"><b>No-go</b> · drop here to decline</div>`}</div>` : ""}
       <div id="hiddenwrap">${hiddenNote()}</div>
       <div class="board${pview() === "list" ? " listmode" : ""}" id="board">${boardHtml()}</div>
@@ -3860,7 +3940,7 @@ ${String(text).slice(0, SEND_CHARS)}
   // submissions/<id>: { oppId, oppTitle, title, status, partners[], consortia[], forgeRole, guidance, concepts[], chosen,
   //   sections[{name,text}], review, createdAt/By, updatedAt/By }. Text edits stay local (SB.edit) until Save.
   const SUB_STATUS = { concept: "Concept", drafting: "Drafting", review: "In review", final: "Final", submitted: "Submitted", archived: "Archived" };
-  const SB = { id: null, edit: null, dirty: false, busy: "", status: "", err: false, polish: {}, q: "", fq: "", fstatus: "", fprio: "", flead: "", ftype: "", fver: false };
+  const SB = { id: null, edit: null, dirty: false, busy: "", status: "", err: false, polish: {}, q: "" };
   // The basis for the working draft: one of Claude's concepts, or the team's own starting draft (chosen === "seed").
   const chosenConcept = (x) => x?.chosen === "seed" ? (String(x.seed || "").trim() ? { title: "Your starting draft", seed: true, startingDraft: String(x.seed).slice(0, 12000) } : null) : x?.concepts?.[x?.chosen] || null;
   const subsFor = (oppId) => Object.entries(S.submissions).filter(([, x]) => x.oppId === oppId).map(([id, x]) => ({ id, ...x }));
@@ -5200,17 +5280,14 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     if (kind === "iarpa") await startIarpaDraft(NEW_SB.oppId, title); else await startSubmission(NEW_SB.oppId, kind.startsWith("t:") ? kind.slice(2) : null, title);
     Object.assign(NEW_SB, { q: "", oppId: null });
   }
+  // Submissions shown on the Submissions page: the shared filters, then the chosen sort.
+  const subsShown = (all) => all.filter(subMatcher()).sort(listCompare(sortKeyOf("subs"), sortDir("subs"), true));
   function viewSubmissions() {
     setTimeout(backfillTrack, 0);
     const all = Object.entries(S.submissions).map(([id, x]) => ({ id, ...x })).sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)));
-    const types = stdTypes(), q = SB.fq.toLowerCase();
-    const inTab = (x) => !SB.ftype || (SB.ftype === "iarpa" ? x.kind === "iarpa" : SB.ftype === "work" ? x.kind !== "iarpa" : x.kind !== "iarpa" && x.typeId === SB.ftype.slice(2));
-    const rows = all.filter((x) => inTab(x) && (SB.fver || isLatestSub(x.id)) && (!SB.fstatus ? gateOf(x) !== "archived" : gateOf(x) === SB.fstatus) && (!SB.fprio || (x.priority || "medium") === SB.fprio) && (!SB.flead || (SB.flead === "@me" ? x.leadId && x.leadId === staffOfUser(me) : x.leadId === SB.flead))
-      && (!q || [x.title, x.trackNo, x.oppTitle, x.summary, oppOf(x)?.number, ...(x.partners || []).map(partnerLabel), ...(x.people || []).map((p) => p.name)].join(" ").toLowerCase().includes(q)));
+    const types = stdTypes();
+    const rows = subsShown(all);
     const words = (x) => (x.sections || []).reduce((n, s) => n + (String(s.text || "").trim().match(/\S+/g) || []).length, 0);
-    const n = (f) => all.filter((x) => gateOf(x) !== "archived" && f(x)).length;
-    const tabs = [["", "All", n(() => true)], ["work", "Submission work", n((x) => x.kind !== "iarpa")], ["iarpa", "IARPA Marketplace", n((x) => x.kind === "iarpa")],
-      ...types.map((t) => ["t:" + t.id, t.name, n((x) => x.kind !== "iarpa" && x.typeId === t.id)]).filter(([k, , c]) => c || SB.ftype === k)];
     const prio = (x) => `<span class="prio ${esc(x.priority || "medium")}">${SUB_PRIORITY[x.priority || "medium"]}</span>`;
     const GORD = Object.fromEntries(GATES.map((g, n) => [g, n])), PORD = { high: 1, medium: 2, low: 3 };
     const row = (x) => { const o = oppOf(x), team = (x.partners || []).length + (x.consortia || []).length + (x.people || []).length + (x.staff || []).length, src = x.sourceId && S.sources[x.sourceId], drive = safeUrl(x.driveUrl || "");
@@ -5239,21 +5316,15 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
       </form></section>`;
     // IARPA Solutions Marketplace opportunities to start from, when looking at IARPA submissions.
     const iaOpps = OPPS.filter((o) => isIarpaMarketplace(o) && stageOf(o) !== "declined").sort((a, b) => a.title.localeCompare(b.title));
-    const iaHtml = SB.ftype === "iarpa" ? `<section class="panel"><h2>IARPA Marketplace opportunities</h2>${iaOpps.length ? `<div class="iastart">${iaOpps.map((o) => { const k = all.filter((x) => x.kind === "iarpa" && x.oppId === o.id).length;
+    const iaHtml = ui.stype === "iarpa" ? `<section class="panel"><h2>IARPA Marketplace opportunities</h2>${iaOpps.length ? `<div class="iastart">${iaOpps.map((o) => { const k = all.filter((x) => x.kind === "iarpa" && x.oppId === o.id).length;
         return `<div class="iarow"><div><a href="#opp-${esc(o.id)}"><b>${esc(o.title)}</b></a><div class="note">${esc(o.agency || "")} · ${pill(stageOf(o))}${k ? ` · ${k} IARPA submission${k === 1 ? "" : "s"}` : ""}</div></div><button class="btn${k ? "-ghost" : ""}" data-iarpastart="${esc(o.id)}" ${ro()}>${k ? "Start another" : "Start"}</button></div>`; }).join("")}</div>`
       : `<p class="empty">No IARPA Solutions Marketplace opportunities yet. Add one on Opportunities, or use + Start a submission without an opportunity.</p>`}</section>` : "";
-    const leads = sorted(S.staff).filter((s) => all.some((x) => x.leadId === s.id));
     return `<div class="head"><div><h1>Submissions</h1><span class="sub">Every submission in one place: the team, status, priority and Forge lead, with the working draft or IARPA package underneath.</span></div><button type="button" class="btn" data-sbstartjump="1" aria-expanded="${Boolean(NEW_SB.open)}" ${ro()}>+ Start a submission</button></div>
-      <div class="sbtabs" role="tablist" aria-label="Submission type">${tabs.map(([k, l, c]) => `<button type="button" role="tab" aria-selected="${SB.ftype === k}" class="${SB.ftype === k ? "on" : ""}" data-sbtab="${esc(k)}">${esc(l)} <span class="n">${c}</span></button>`).join("")}</div>
-      <div class="panel filters" id="sbfilters"><input id="sb-fq" placeholder="Search name, tracking number, notice number, partner…" value="${esc(SB.fq)}" aria-label="Search submissions" style="flex:1 1 220px">
-        <select id="sb-fstatus" aria-label="Status"><option value="">All active</option>${GATES.map((g) => `<option value="${g}" ${SB.fstatus === g ? "selected" : ""}>${gateLabel(g)}</option>`).join("")}</select>
-        <select id="sb-fprio" aria-label="Priority"><option value="">Any priority</option>${Object.entries(SUB_PRIORITY).map(([k, l]) => `<option value="${k}" ${SB.fprio === k ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <select id="sb-flead" aria-label="Forge lead"><option value="">Any lead</option>${me && staffOfUser(me) ? `<option value="@me" ${SB.flead === "@me" ? "selected" : ""}>I'm the lead</option>` : ""}${leads.map((s) => `<option value="${esc(s.id)}" ${SB.flead === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
-        <label class="tycheck"><input type="checkbox" id="sb-fver" ${SB.fver ? "checked" : ""}> Earlier versions</label>
-        <span class="note">${rows.length} shown</span></div>
+      ${filtersHtml("subs")}
       ${startHtml}
-      ${rows.length ? subTable(rows) : `<p class="panel empty">${all.length ? "No submissions match." : "No submissions yet. Use + Start a submission, or start one from an opportunity's page."}</p>`}
-      ${iaHtml}
+      <div id="sbresults"><p class="note sbcount"><span class="num">${rows.length}</span> of ${all.filter((x) => gateOf(x) !== "archived").length} active submissions shown</p>
+      ${rows.length ? subTable(rows) : `<p class="panel empty">${all.length ? "No submissions match these filters." : "No submissions yet. Use + Start a submission, or start one from an opportunity's page."}</p>`}
+      ${iaHtml}</div>
       <p class="help" style="margin-top:12px">Submission types (formats, outlines, rules and reference documents) are managed in <a href="#subtypes">Settings → Submission types</a>.</p>`;
   }
   function viewSubmission(id) {
@@ -5393,7 +5464,6 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
   }
   function subInput(t) {
     if (t.id === "sb-new-oq") { NEW_SB.q = t.value; clearTimeout(typing); typing = setTimeout(() => { render(); const n = document.getElementById("sb-new-oq"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); return true; }
-    if (t.id === "sb-fq") { SB.fq = t.value; clearTimeout(typing); typing = setTimeout(() => { render(); const n = document.getElementById("sb-fq"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); return true; }
     if (!route().startsWith("sub-") || !SB.edit) return false;
     const e = SB.edit;
     if (t.id === "sb-pq") { SB.q = t.value; clearTimeout(typing); typing = setTimeout(() => { render(); const n = document.getElementById("sb-pq"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); return true; }
@@ -5407,10 +5477,6 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     return true;
   }
   function subChange(t) {
-    if (t.id === "sb-fstatus") { SB.fstatus = t.value; render(); return true; }
-    if (t.id === "sb-fprio") { SB.fprio = t.value; render(); return true; }
-    if (t.id === "sb-fver") { SB.fver = t.checked; render(); return true; }
-    if (t.id === "sb-flead") { SB.flead = t.value; render(); return true; }
     if (t.id === "sb-new-kind") { NEW_SB.kind = t.value; return true; }
     if (t.id === "sb-ref" && SB.id) { const files = [...t.files]; t.value = ""; if (files.length) addRefDocs(SB.id, files); return true; }
     if (!route().startsWith("sub-") || !SB.edit) return false;
@@ -6138,7 +6204,13 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
         <dt>Team concepts</dt><dd>Topic ideas from <a href="#teaming">Teaming</a> that the team chose to pursue.</dd>
       </dl>
       <p><b>Default view.</b> Opportunities opens at <b>Fit 4+</b> and <b>2+ stars</b>, with <i>Include unrated</i> on, so anything rated 1 star or scored under 4 is hidden. Items nobody has scored yet (such as Asana records) still show. <b>Reset</b> returns to these defaults; pick <i>Any fit</i> and <i>Any rating</i> to see everything. The Pipeline has its own fit and rating filters and starts at Any.</p>
-      <p><b>Can't find something?</b> The Opportunities list shows open items, 300 at a time; use <b>Show more</b> at the bottom. Items without a Claude fit score (such as Asana records) sort last. Reset clears filters; closed and No-go items are hidden unless you pick that stage or tick <i>Include closed</i>.</p>`],
+      <p><b>Can't find something?</b> The Opportunities list shows open items, 300 at a time; use <b>Show more</b> at the bottom. Items without a Claude fit score (such as Asana records) sort last. Reset clears filters; closed and No-go items are hidden unless you pick that stage or tick <i>Include closed</i>.</p>
+      <p><b>One filter bar on three pages.</b> Opportunities, Pipeline and Submissions share the same filter and sort bar: search, fit, agency, category, stage, priority, rating, funding type, submission type, source, team concepts, owner, Forge lead, Forge's role, partner match, failed criteria, past deadlines, and sort with a direction. Most choices carry from page to page; fit, rating, stage, "include" and sort are kept separately on each page. Stages are the same list everywhere (Submissions adds Archived). On the Pipeline the stage control picks which columns show.</p>
+      <dl class="hdl">
+        <dt>Priority, Forge lead and submission type on opportunities</dt><dd>These are set on submissions. An opportunity matches when any of its current submissions (latest version, not archived) does, and <i>No submission yet</i> finds opportunities nobody has started. Sorting opportunities by priority uses their highest-priority submission.</dd>
+        <dt>Fit, agency, category and the other opportunity filters on Submissions</dt><dd>These read the submission's linked opportunity. A submission with no opportunity linked passes the fit and rating filters but not the agency, category, type, source, role, partner or criteria filters.</dd>
+        <dt>Earlier versions</dt><dd>On the Pipeline and Submissions, only each submission's latest version shows unless you tick <i>Earlier versions</i>.</dd>
+      </dl>`],
     ["read", "Reading an opportunity", `
       <p>The detail page starts with <b>What it is</b>, the listing's own description, then the facts, Claude's take, the criteria, past awards and proposal coaching. The decision panel on the right holds stage, owners, teaming partners and notes.</p>
       <dl class="hdl">
@@ -6190,7 +6262,7 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
         <li><b>Start.</b> On an opportunity's page choose <b>Start a submission</b>, or use <b>+ Start a submission</b> at the top right of the Submissions page (with or without an opportunity). It opens under <a href="#submissions">Submissions</a> with the opportunity's teaming partners already filled in.</li>
         <li><b>Team</b> (top of every submission). Started from an opportunity, it brings in the Teaming idea's team (with each partner's role) or the opportunity's teaming partners. Add partners, consortia, organizations, Forge staff, or a person who isn't in Partners. A consortium lists its members to add (one at a time or all); each organization on the team lists its researchers, contacts and units to pick.</li>
         <li><b>Working area.</b> Status is the pipeline gate (for a linked submission it is the opportunity's stage, so changing it moves the opportunity on the Pipeline). Set priority (High, Medium, Low), the Forge lead, the name and a short description, link the opportunity and funding sponsor, and paste the Google Drive folder link. Each submission gets a tracking number (FI-year-serial) when it starts. On the right: <b>Download PDF of the draft submission</b> (IARPA: the five slides as they look, then the form) and <b>Download PDF of workspace</b> (the whole page without comments), then the <b>Notice</b> box with the linked opportunity's notice (NOFO) number, deadline and links, then the team's comments.</li>
-        <li><b>Types.</b> The Submissions page lists every kind together, with tabs for <b>Submission work</b>, <b>IARPA Marketplace</b> (the five-slide package and form, one type) and each format. Add a new format under <b>Submission types</b> on that page.</li>
+        <li><b>Types.</b> The Submissions page lists every kind together; the <b>Any submission type</b> filter narrows it to <b>Submission work</b>, <b>IARPA Marketplace</b> (the five-slide package and form, one type) or one format. Add a new format under <b>Submission types</b> on that page.</li>
         <li><b>Notes for Claude.</b> Under Concepts, for example "focus on Topic 016; keep it under 5 pages".</li>
         <li><b>Concepts.</b> Write or paste your own idea in the large <b>Your starting draft</b> box. <b>Get Claude's feedback</b> shows strengths, gaps and suggestions in a yellow box. <b>Draft additional concepts with Claude</b> adds three more approaches each time (built from your draft when there is one, up to 12; remove ones you won't use). Then <b>Select my draft</b> or <b>Select this concept</b>; step 3 opens once something is selected and builds from it.</li>
         <li><b>Type.</b> The working draft first asks <b>What type of submission is this?</b> Pick one, for example <b>White paper</b> or a format the team added. (IARPA Marketplace submissions use their own page with the five slides and form.) The type sets the outline (a white paper uses the opportunity's coaching outline when there is one), the length of each part, style rules, what the reviewer and red team check, and how the Word file is laid out (a deck puts one slide per page). <b>Change type</b> rebuilds the outline and keeps text you've written. Set up types under <a href="#settings">Settings, Submission types</a>: give Claude instructions and upload the type's rules, scoring, outline, template or a good example (several files at once), then <b>Build this type with Claude</b>. Claude reviews every document first (what it is, required parts and order, limits, scoring weights, anything required outside the deck or document), then builds the outline to match the template and rules exactly, shows which requirements each part covers or misses, and says whether your current outline fits. You compare Claude's setup with yours before using it, and Claude uses those documents as the base whenever it drafts, polishes, reviews or red-teams that type.</li>
@@ -8111,7 +8183,7 @@ ${read.clean.slice(0, 60000)}
     return false;
   }
 
-  const VIEWS = { todos: viewTodos, messages: viewMessages, reports: viewReports, "iarpa-start": () => { SB.ftype = "iarpa"; return viewSubmissions(); }, automation: viewAutomation, settings: viewSettings, submissions: viewSubmissions, help: viewHelp, teaming: viewTeaming, opportunities: viewOpportunities, pipeline: viewPipeline, federal: viewFederal, report: viewReport, profile: viewProfile, staff: viewStaff, subtypes: viewSubtypesSet, personas: viewPersonas, history: viewHistory, sources: viewSources, partners: viewPartners, categories: viewCategories };
+  const VIEWS = { todos: viewTodos, messages: viewMessages, reports: viewReports, "iarpa-start": () => { ui.stype = "iarpa"; return viewSubmissions(); }, automation: viewAutomation, settings: viewSettings, submissions: viewSubmissions, help: viewHelp, teaming: viewTeaming, opportunities: viewOpportunities, pipeline: viewPipeline, federal: viewFederal, report: viewReport, profile: viewProfile, staff: viewStaff, subtypes: viewSubtypesSet, personas: viewPersonas, history: viewHistory, sources: viewSources, partners: viewPartners, categories: viewCategories };
   // Header: the later of when this page was published and when the scan last published data.
   // Red banner above the header for 10 hours after someone presses Refresh on the dashboard.
   const BANNER_MS = 10 * 3600e3;
@@ -8238,7 +8310,24 @@ ${read.clean.slice(0, 60000)}
     enhanceTables();
   }
   const saveFilters = () => { try { localStorage.setItem("fg-filters", JSON.stringify(ui)); } catch {} };
-  const CLEAR = { q: "", min: "", agency: "", stage: "", cat: "", role: "", mech: "", owner: "", tc: "", src: "", partner: false, clean: false, closed: false, stars: "", starBasis: ui.starBasis || "mine", unrated: true };
+  const CLEAR = { q: "", min: "", agency: "", stage: "", cat: "", role: "", mech: "", owner: "", tc: "", src: "", partner: false, clean: false, closed: false, stars: "", starBasis: ui.starBasis || "mine", unrated: true, prio: "", lead: "", stype: "", fver: false };
+  // Reset on each page: shared filters clear; the other pages keep their own fit, rating, stage and "include" choices.
+  const resetFor = (page) => page === "opps" ? { ...CLEAR, ...OPP_DEFAULTS }
+    : page === "board" ? { ...CLEAR, min: ui.min, stars: ui.stars, stage: ui.stage, pmin: "", pstars: "" }
+    : { ...CLEAR, min: ui.min, stars: ui.stars, stage: ui.stage, closed: ui.closed, smin: "", sstars: "", sstage: "", sclosed: true };
+  // Redraw the list under the filter bar without touching the bar (someone may be typing in it).
+  function redrawFiltered() {
+    const pg = fpage();
+    const b = document.getElementById("f-sortdir"); if (b) { b.textContent = sortDir(pg) === "asc" ? "↑ Ascending" : "↓ Descending"; b.setAttribute("aria-label", `Sort direction: ${sortDir(pg) === "asc" ? "ascending" : "descending"}`); }
+    const sel = document.getElementById("f-sort"); if (sel) sel.value = sortKeyOf(pg);
+    if (pg === "board") return refreshBoard();
+    if (pg === "subs") {
+      const box = document.getElementById("sbresults"); if (!box) return render();
+      const tmp = document.createElement("div"); tmp.innerHTML = viewSubmissions();
+      box.replaceWith(tmp.querySelector("#sbresults")); enhanceTables(document.getElementById("sbresults")); return;
+    }
+    return redrawResults();
+  }
   const go = (hash, patch) => { Object.assign(ui, patch || {}); saveFilters(); if (location.hash === hash) render(); else location.hash = hash; };
   // Re-render on shared-data changes without clobbering a field someone is typing in.
   let dirty = false;
@@ -8583,7 +8672,7 @@ ${read.clean.slice(0, 60000)}
       dirty = true; render(); return;
     }
     if (ds.setperms) { (async () => { const note = document.getElementById("set-permnote"); try { const pm = await window.claude?.use?.("permissions"); if (!pm) throw new Error(); await pm.manage(); } catch { if (note) note.textContent = "Open the artifact's Permissions menu in Claude to change these."; } })(); return; }
-    if (ds.sbtab !== undefined) { SB.ftype = ds.sbtab; if (route() === "iarpa-start") location.hash = "#submissions"; else render(); return; }
+    if (ds.sbtab !== undefined) { ui.stype = ds.sbtab; saveFilters(); if (route() === "iarpa-start") location.hash = "#submissions"; else render(); return; }
     if (ds.sbnewopp !== undefined) { NEW_SB.oppId = ds.sbnewopp || null; NEW_SB.q = ""; const k = val("sb-new-kind"); if (k) NEW_SB.kind = k; render(); document.getElementById(NEW_SB.oppId ? "sb-new-title" : "sb-new-oq")?.focus(); return; }
     if (ds.sbstartjump) { NEW_SB.open = ds.sbstartjump === "1"; render(); if (NEW_SB.open) { document.getElementById("sb-start")?.scrollIntoView({ block: "start", behavior: "smooth" }); setTimeout(() => document.getElementById("sb-new-title")?.focus(), 300); } return; }
     if (hdClick(t, ds)) return;
@@ -8657,14 +8746,14 @@ ${read.clean.slice(0, 60000)}
     if (ds.addchild) { markEdit(); editing.partner = null; resetPartnerForm(); pform.parent = ds.addchild; render(); document.getElementById("p-name")?.focus(); return scrollTo(0, 0); }
     if (t.id === "pf-reset") { Object.assign(pf, { q: "", type: "", stars: "", unrated: true, matches: false, focus: "", startup: false }); savePf(); return render(); }
     if (ds.sorthead || t.id === "f-sortdir") {
-      if (ds.sorthead) { if (ui.sort === ds.sorthead) ui.sortDir = sortDir() === "asc" ? "desc" : "asc"; else { ui.sort = ds.sorthead; ui.sortDir = ""; } }
-      else ui.sortDir = sortDir() === "asc" ? "desc" : "asc";
-      saveFilters(); return redrawResults();
+      if (ds.sorthead) { if (ui.sort === ds.sorthead) ui.sortDir = sortDir("opps") === "asc" ? "desc" : "asc"; else { ui.sort = ds.sorthead; ui.sortDir = ""; } saveFilters(); return redrawResults(); }
+      const K = FK[fpage()]; ui[K.dir] = sortDir() === "asc" ? "desc" : "asc";
+      saveFilters(); return redrawFiltered();
     }
     if (ds.resmore || ds.resall) { resLimit = ds.resall ? 1e9 : resLimit + 300; const items = filtered(); document.getElementById("results").innerHTML = resultsHtml(items); return; }
-    if (t.id === "f-reset2") return go("#pipeline", { ...CLEAR, min: ui.min, stars: ui.stars, pmin: "", pstars: "" });
+    if (t.id === "f-reset2") return go("#pipeline", resetFor("board"));
     if (ds.stpreset) { const pr = STAGE_PRESETS.find(([k]) => k === ds.stpreset); ui.pstages = pr[0] === "default" ? null : [...pr[2]]; saveFilters(); stageMenuOpen = true; return render(); }
-    if (t.id === "f-reset") return go(route() === "pipeline" ? "#pipeline" : "#opportunities", route() === "pipeline" ? { ...CLEAR, min: ui.min, stars: ui.stars, pmin: "", pstars: "" } : { ...CLEAR, ...OPP_DEFAULTS });
+    if (t.id === "f-reset") return go(fpage() === "board" ? "#pipeline" : fpage() === "subs" ? "#submissions" : "#opportunities", resetFor(fpage()));
     if (ds.rate) return rate(ds.id, Number(ds.rate));
     if (ds.analyze) return analyzeDoc(ds.analyze);
     if (ds.research) return queueResearch(ds.research);
@@ -8916,17 +9005,18 @@ ${read.clean.slice(0, 60000)}
     }
     if (e.target.id === "h-kind" || e.target.id === "h-who") { hf[e.target.id === "h-kind" ? "kind" : "who"] = e.target.value; return render(); }
     if (!e.target.closest("#filters")) return;
-    if (e.target.id === "f-sort") { ui.sort = e.target.value; ui.sortDir = ""; saveFilters(); return redrawResults(); }
-    const map = { "f-q": "q", "f-min": "min", "f-agency": "agency", "f-stage": "stage", "f-cat": "cat", "f-role": "role", "f-mech": "mech", "f-stars": "stars", "f-basis": "starBasis", "f-sort": "sort", "f-psort": "psort", "f-owner": "owner", "f-tc": "tc", "f-src": "src" };
-    if (map[e.target.id]) ui[route() === "pipeline" && (e.target.id === "f-min" || e.target.id === "f-stars") ? (e.target.id === "f-min" ? "pmin" : "pstars") : map[e.target.id]] = e.target.value;
-    if (e.target.id === "f-clean") ui.clean = e.target.checked;
-    if (e.target.id === "f-closed") ui.closed = e.target.checked;
-    if (e.target.id === "f-partner") ui.partner = e.target.checked;
-    if (e.target.id === "f-unrated") ui.unrated = e.target.checked;
+    const pg = fpage(), K = FK[pg], fid = e.target.id;
+    if (fid === "f-sort") { ui[K.sort] = e.target.value; ui[K.dir] = ""; saveFilters(); return redrawFiltered(); }
+    const map = { "f-q": "q", "f-min": K.min, "f-agency": "agency", "f-stage": pg === "subs" ? "sstage" : "stage", "f-cat": "cat", "f-role": "role", "f-mech": "mech", "f-stars": K.stars, "f-basis": "starBasis", "f-owner": "owner", "f-tc": "tc", "f-src": "src", "f-prio": "prio", "f-lead": "lead", "f-stype": "stype" };
+    const checks = { "f-clean": "clean", "f-closed": K.closed, "f-partner": "partner", "f-unrated": "unrated", "f-fver": "fver" };
+    if (map[fid]) ui[map[fid]] = e.target.value;
+    else if (checks[fid]) ui[checks[fid]] = e.target.checked;
+    else return;   // e.g. the Pipeline's stage checkboxes, handled on change
     saveFilters();
     clearTimeout(typing);
     typing = setTimeout(() => {
-      if (route() === "pipeline") return refreshBoard();
+      if (pg === "subs") return fid === "f-stype" ? render() : redrawFiltered();
+      if (pg === "board") return refreshBoard();
       resLimit = 300; const items = filtered(); document.getElementById("results").innerHTML = resultsHtml(items); document.querySelector(".head .sub .num").textContent = items.length;
     }, 120);
   });
