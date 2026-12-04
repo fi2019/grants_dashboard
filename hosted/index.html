@@ -598,6 +598,13 @@ details.stbio[open] summary { display: none }
 .ia-foot { background: #002A3A; border-top: .5cqw solid #38B5E4; color: #3CB4E5; text-align: center; font-size: 1.05cqw; padding: .55cqw }
 .ia-body { flex: 1; overflow: hidden; padding: 2.2cqw 2.6cqw; font-size: 1.5cqw; line-height: 1.35 }
 .ia-body ul { margin: .3cqw 0 0; padding-left: 2cqw } .ia-body li { margin: 0 0 .3cqw }
+.fmtwrap { display: grid; gap: 4px; min-width: 0 }
+.fmtwrap > label { font-weight: 600 }
+.fmtbar { display: flex; gap: 2px; flex-wrap: wrap }
+.fmtbar button { font: inherit; font-size: 13px; min-width: 30px; height: 28px; padding: 0 8px; border: 1px solid var(--line, #ccc); background: var(--panel, #fff); color: inherit; border-radius: 6px; cursor: pointer }
+.fmtbar button:hover { background: var(--hover, rgba(0,0,0,.06)) } .fmtbar button:disabled { opacity: .5; cursor: default }
+.fmtprev { border: 1px dashed var(--line, #ccc); border-radius: 8px; padding: 8px 12px; font-size: 14px } .fmtprev p { margin: 4px 0 } .fmtprev ul { margin: 4px 0; padding-left: 22px } .fmtprev ul ul { padding-left: 20px }
+.ia-body li.ia-sub { margin-left: 1.6cqw; list-style-type: circle }
 .ia-empty { color: #aaa; font-style: italic; margin: 0 }
 .ia-info { display: flex; gap: 3cqw; align-items: center; height: 100% }
 .ia-info > div { flex: 1 } .ia-logo { width: 22cqw; flex: none }
@@ -4117,7 +4124,7 @@ ${String(text).slice(0, SEND_CHARS)}
     catch (err) { iaStatus(errMsg(err), true); }
   }
   const iaQueueSave = () => { clearTimeout(IA.timer); IA.timer = setTimeout(iaSave, 1200); iaStatus("Unsaved changes…"); };
-  const ul = (t, cls = "") => { const xs = lines(t); return xs.length ? `<ul class="${cls}">${xs.map((v) => `<li>${esc(v)}</li>`).join("")}</ul>` : `<p class="ia-empty">Empty</p>`; };
+  const ul = (t, cls = "") => { const xs = String(t || "").split("\n").filter((v) => v.trim()); return xs.length ? `<ul class="${cls}">${xs.map((v) => { const f = fmtLine(v); return `<li class="${f.lvl === 2 ? "ia-sub" : ""}">${fmtInline(f.text)}</li>`; }).join("")}</ul>` : `<p class="ia-empty">Empty</p>`; };
   // Wrap text into SVG lines of about n characters.
   function svgLines(text, n, max) {
     const words = String(text || "").split(/\s+/).filter(Boolean), out = []; let cur = "";
@@ -4126,7 +4133,7 @@ ${String(text).slice(0, SEND_CHARS)}
     if (out.length > max) { out.length = max; out[max - 1] = out[max - 1].replace(/\s*\S*$/, "") + "…"; }
     return out;
   }
-  const svgText = (x, y, text, n, max, size, cls, lh = 1.2) => svgLines(text, n, max).map((l, i) => `<text x="${x}" y="${y + i * size * lh}" font-size="${size}" class="${cls}" text-anchor="middle">${esc(l)}</text>`).join("");
+  const svgText = (x, y, text, n, max, size, cls, lh = 1.2) => svgLines(fmtPlain(text), n, max).map((l, i) => `<text x="${x}" y="${y + i * size * lh}" font-size="${size}" class="${cls}" text-anchor="middle">${esc(l)}</text>`).join("");
   const iaNodes = (d) => lines(d.nodes).slice(0, 8).map((l) => { const i = l.indexOf(":"); return i > 0 ? { label: l.slice(0, i).trim(), detail: l.slice(i + 1).trim() } : { label: l, detail: "" }; });
   // The diagram for slide 3, as SVG in a 1600 x 620 box.
   function iaDiagramSvg(d) {
@@ -4165,7 +4172,7 @@ ${String(text).slice(0, SEND_CHARS)}
   function iaSlideHtml(n, deck) {
     const t = IA_SLIDES[n], d = deck[t.key];
     let body = "";
-    if (t.key === "info") body = `<div class="ia-info"><div><p class="ia-h">Submission Title:</p><p class="ia-big">${esc(d.title) || `<span class="ia-empty">Title</span>`}</p>
+    if (t.key === "info") body = `<div class="ia-info"><div><p class="ia-h">Submission Title:</p><p class="ia-big">${fmtInline(d.title) || `<span class="ia-empty">Title</span>`}</p>
         <p class="ia-h" style="margin-top:2.2cqw">Submitting Organization:</p><ul class="ia-org">${IA_ORG.filter(([k]) => d[k]).map(([k, l]) => `<li><b>${l}:</b> ${esc(d[k])}</li>`).join("")}</ul></div>
         ${/forge/i.test(d.company || "") ? `<img src="${IA_LOGO}" alt="Forge Institute" class="ia-logo">` : ""}</div>`;
     else if (t.key === "entity") body = `<div class="ia-grid4">${[["BACKGROUND / EXPERIENCE", d.background], ["PARTNERSHIPS", d.partnerships], ["CAPABILITIES", d.capabilities], ["INTENT", d.intent]].map(([h, v]) => `<div class="ia-cell"><div class="ia-ch">${h}</div>${ul(v)}</div>`).join("")}</div>`;
@@ -4173,11 +4180,11 @@ ${String(text).slice(0, SEND_CHARS)}
         <div class="ia-two"><div><div class="ia-ch">What problem is being solved?</div>${ul(d.problem)}</div><div><div class="ia-ch">What is the impact if successful?</div>${ul(d.impact)}</div></div>
         <div class="ia-ch ia-chw">What is the technical approach?<i>Be sure to convey why the solution is innovative, feasible, and achievable as defined in the published review criteria.</i></div>
         ${String(d.approach || "").trim() ? ul(d.approach) : ""}${[d.innovative, d.feasible, d.achievable].some((v) => String(v || "").trim()) || !String(d.approach || "").trim() ? `<div class="ia-three">${[["INNOVATIVE", d.innovative], ["FEASIBLE", d.feasible], ["ACHIEVABLE", d.achievable]].map(([h, v]) => `<div class="ia-card"><b>${h}</b>${ul(v)}</div>`).join("")}</div>` : ""}</div>`;
-    else if (t.key === "diagram") { const im = diagramImg(deck); const both = im && iaNodes(d).length; body = `<div class="ia-dg ${both ? "ia-both" : ""}">${d.caption ? `<p class="ia-cap">${esc(d.caption)}</p>` : ""}${im ? `<img class="ia-dgimg" src="${esc(im.dataUrl)}" alt="${esc(d.caption || im.name)}">` : ""}${!im || both ? iaDiagramSvg(d) : ""}</div>`; }
+    else if (t.key === "diagram") { const im = diagramImg(deck); const both = im && iaNodes(d).length; body = `<div class="ia-dg ${both ? "ia-both" : ""}">${d.caption ? `<p class="ia-cap">${fmtInline(d.caption)}</p>` : ""}${im ? `<img class="ia-dgimg" src="${esc(im.dataUrl)}" alt="${esc(d.caption || im.name)}">` : ""}${!im || both ? iaDiagramSvg(d) : ""}</div>`; }
     else body = `<ul class="ia-price">
-        <li><b>Describe your approach for pricing the proposed solution (cost basis, commercial pricing, price comparison)</b>${lines(d.approach).length ? `<ul>${lines(d.approach).map((v) => `<li>${esc(v)}</li>`).join("")}</ul>` : ""}</li>
-        <li><b>Articulate your proposed funding structure if selected for future award (Government-funded; mixed funding; private investment; cost-share; revenue-share)</b>${lines(d.funding).length ? `<ul>${lines(d.funding).map((v) => `<li>${esc(v)}</li>`).join("")}</ul>` : ""}</li>
-        <li><b>Identify your proposed award type (fixed-price; Cost-reimbursable; Time and Materials; incentive-based).</b>${lines(d.award).length ? `<ul>${lines(d.award).map((v) => `<li>${esc(v)}</li>`).join("")}</ul>` : ""}</li></ul>`;
+        <li><b>Describe your approach for pricing the proposed solution (cost basis, commercial pricing, price comparison)</b>${lines(d.approach).length ? ul(d.approach) : ""}</li>
+        <li><b>Articulate your proposed funding structure if selected for future award (Government-funded; mixed funding; private investment; cost-share; revenue-share)</b>${lines(d.funding).length ? ul(d.funding) : ""}</li>
+        <li><b>Identify your proposed award type (fixed-price; Cost-reimbursable; Time and Materials; incentive-based).</b>${lines(d.award).length ? ul(d.award) : ""}</li></ul>`;
     return `<div class="ia-slide" aria-label="Slide ${n + 1}: ${esc(t.title)}"><div class="ia-band">${esc(t.title)}</div><div class="ia-body ${["entity", "overview"].includes(t.key) && Object.values(d).join("").length > 2400 ? "ia-dense" : ""}" id="ia-body-${n}">${body}</div><div class="ia-foot">IARPA Solutions Marketplace Submission</div></div>`;
   }
   // Editing boxes for one slide (left side).
@@ -4185,7 +4192,7 @@ ${String(text).slice(0, SEND_CHARS)}
     const t = IA_SLIDES[n], d = deck[t.key], k = t.key;
     const inp = (f, label, attrs = "") => `<label>${label}<input data-ia="${k}.${f}" value="${esc(d[f] || "")}" ${attrs} ${ro()}></label>`;
     const lk = S.submissions[IA.id]?.iaLocks || {}, lockN = (f) => lk[`${k}.${f}`] ? `<span class="lockn">🔒 From ${esc(lk[`${k}.${f}`])}. Claude asks before changing it.</span>` : "";
-    const area = (f, label, rows, help = "") => `<label>${label}<textarea data-ia="${k}.${f}" rows="${rows}" ${ro()}>${esc(d[f] || "")}</textarea>${lockN(f)}${help ? `<span class="help">${help}</span>` : ""}</label>`;
+    const area = (f, label, rows, help = "") => `<div class="fmtwrap"><label for="ia-f-${k}-${f}">${label}</label>${fmtBar()}<textarea id="ia-f-${k}-${f}" data-ia="${k}.${f}" rows="${rows}" ${ro()}>${esc(d[f] || "")}</textarea>${lockN(f)}${help ? `<span class="help">${help}</span>` : ""}</div>`;
     if (k === "info") return `${area("title", "Submission title", 2)}<div class="ia-orggrid">${IA_ORG.map(([f, l]) => inp(f, l)).join("")}</div><p class="help">Organization details start from the Forge profile. Leave a line empty to drop it from the slide.</p>`;
     if (k === "entity") return `${area("background", "Background / experience", 6, "One bullet per line.")}${area("partnerships", "Partnerships", 5)}${area("capabilities", "Capabilities", 4)}${area("intent", "Intent", 4, "What this solution would do for IARPA and the IC. Written fresh for each submission.")}<p class="help">${["background", "partnerships", "capabilities"].some((f) => lk[`entity.${f}`]) ? "Background, partnerships and capabilities were filled from your uploaded draft (🔒 above), not the template." : "Background, partnerships and capabilities start from Forge's standard text in the template deck. Uploading your deck under Already have a draft? starts the slides over from it."}</p>`;
     if (k === "overview") return `<label>Technology readiness level (TRL)<select data-ia="overview.trl" ${ro()}><option value="">Choose</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9].concat(d.trl && !/^[1-9]$/.test(String(d.trl)) ? [d.trl] : []).map((v) => `<option ${String(d.trl) === String(v) ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
@@ -5272,22 +5279,83 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
       body: `${e.sections[i].locked ? `<p><b>This text came from your uploaded draft (${esc(e.sections[i].locked)}).</b></p>` : ""}<p>Claude's new draft replaces the ${(String(e.sections[i].text).trim().match(/\S+/g) || []).length} words in this section.</p>` });
     return true;
   }
+  // ======================= Text formatting =======================
+  // Writing boxes keep plain text with light marks: **bold**, *italic*, __underline__, ~~strike~~, and "- " at the start
+  // of a line for a bullet ("  - " for a sub-bullet). Slides, previews, Word and PowerPoint downloads show the formatting.
+  const FMT_MARKS = [["**", "b"], ["__", "u"], ["~~", "s"], ["*", "i"]];
+  function fmtSegs(text, st = {}) {
+    const out = [], t = String(text ?? ""); let i = 0, buf = "";
+    const push = () => { if (buf) out.push({ t: buf, ...st }); buf = ""; };
+    while (i < t.length) {
+      const mk = FMT_MARKS.find(([m]) => t.startsWith(m, i) && t[i + m.length] && !/\s/.test(t[i + m.length]));
+      if (mk) { const [m, k] = mk, j = t.indexOf(m, i + m.length + 1);
+        if (j > 0 && !/\s/.test(t[j - 1]) && !t.slice(i + m.length, j).includes("\n") && !(m === "*" && t[j + 1] === "*")) { push(); out.push(...fmtSegs(t.slice(i + m.length, j), { ...st, [k]: true })); i = j + m.length; continue; } }
+      buf += t[i++];
+    }
+    push(); return out;
+  }
+  function fmtPlain(text) { return fmtSegs(text).map((g) => g.t).join(""); }
+  function fmtInline(text) { return fmtSegs(text).map((g) => { let h = esc(g.t); if (g.b) h = `<b>${h}</b>`; if (g.i) h = `<i>${h}</i>`; if (g.u) h = `<u>${h}</u>`; if (g.s) h = `<s>${h}</s>`; return h; }).join(""); }
+  // A line's bullet level: 0 none, 1 "- text", 2 "  - text".
+  function fmtLine(line) { const m = String(line).match(/^(\s*)[-•]\s+(.*)$/); return m ? { lvl: m[1].replace(/\t/g, "  ").length >= 2 ? 2 : 1, text: m[2] } : { lvl: 0, text: String(line).trim() }; }
+  // A block of text as HTML paragraphs and bullet lists.
+  function fmtBlock(text) {
+    let h = "", open = 0;
+    for (const raw of String(text || "").split("\n")) {
+      if (!raw.trim()) { while (open) { h += "</ul>"; open--; } continue; }
+      const { lvl, text: t } = fmtLine(raw);
+      while (open > lvl) { h += "</ul>"; open--; } while (open < lvl) { h += "<ul>"; open++; }
+      h += lvl ? `<li>${fmtInline(t)}</li>` : `<p>${fmtInline(t)}</p>`;
+    }
+    while (open) { h += "</ul>"; open--; }
+    return h;
+  }
+  const fmtHas = (t) => /\*\*|__|~~|(^|\s)\*\S|^\s*[-•]\s/m.test(String(t || ""));
+  function fmtBar() {
+    return `<div class="fmtbar" role="toolbar" aria-label="Text formatting">${[["b", "<b>B</b>", "Bold (Ctrl+B)"], ["i", "<i>I</i>", "Italic (Ctrl+I)"], ["u", "<u>U</u>", "Underline (Ctrl+U)"], ["s", "<s>S</s>", "Strikethrough"], ["ul", "&bull; List", "Bullets"], ["ul2", "&#9702; Sub", "Sub-bullets"]].map(([k, l, t]) => `<button type="button" data-fmt="${k}" title="${t}" aria-label="${t}" ${ro()}>${l}</button>`).join("")}</div>`;
+  }
+  function fmtApply(ta, kind) {
+    if (!ta || ta.readOnly || ta.disabled) return;
+    const v = ta.value; let a = ta.selectionStart, z = ta.selectionEnd;
+    if (kind === "ul" || kind === "ul2") {
+      const ls = v.lastIndexOf("\n", a - 1) + 1, le = v.indexOf("\n", z > a && v[z - 1] === "\n" ? z - 1 : z), end = le < 0 ? v.length : le;
+      const lines = v.slice(ls, end).split("\n"), want = kind === "ul" ? 1 : 2, all = lines.every((l) => !l.trim() || fmtLine(l).lvl === want);
+      const nl = lines.map((l) => { if (!l.trim()) return l; const t = fmtLine(l).text; return all ? t : (want === 2 ? "  - " : "- ") + t; }).join("\n");
+      ta.value = v.slice(0, ls) + nl + v.slice(end); ta.setSelectionRange(ls, ls + nl.length);
+    } else {
+      const m = { b: "**", i: "*", u: "__", s: "~~" }[kind];
+      while (a < z && /\s/.test(v[a])) a++; while (z > a && /\s/.test(v[z - 1])) z--;
+      if (a === z) { ta.value = v.slice(0, a) + m + m + v.slice(z); ta.setSelectionRange(a + m.length, a + m.length); }
+      else if (v.slice(a - m.length, a) === m && v.slice(z, z + m.length) === m && !(m === "*" && (v[a - 2] === "*" || v[z + 1] === "*"))) { ta.value = v.slice(0, a - m.length) + v.slice(a, z) + v.slice(z + m.length); ta.setSelectionRange(a - m.length, z - m.length); }
+      else { const sel = v.slice(a, z); if (sel.startsWith(m) && sel.endsWith(m) && sel.length > 2 * m.length) { ta.value = v.slice(0, a) + sel.slice(m.length, -m.length) + v.slice(z); ta.setSelectionRange(a, z - 2 * m.length); }
+        else { ta.value = v.slice(0, a) + m + sel + m + v.slice(z); ta.setSelectionRange(a + m.length, z + m.length); } }
+    }
+    ta.focus(); ta.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const fmtTa = (el) => el?.closest?.(".fmtwrap")?.querySelector("textarea");
+  document.addEventListener("mousedown", (e) => { if (e.target.closest?.(".fmtbar button")) e.preventDefault(); });
+  document.addEventListener("click", (e) => { const b = e.target.closest?.(".fmtbar button[data-fmt]"); if (!b) return; e.preventDefault(); e.stopPropagation(); fmtApply(fmtTa(b), b.dataset.fmt); }, true);
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.target.tagName !== "TEXTAREA" || !e.target.closest(".fmtwrap")) return;
+    const k = { b: "b", i: "i", u: "u" }[e.key.toLowerCase()] || (e.shiftKey && e.key.toLowerCase() === "x" ? "s" : e.shiftKey && (e.key === "8" || e.key === "*") ? "ul" : "");
+    if (k) { e.preventDefault(); fmtApply(e.target, k); }
+  });
   // --- download the working draft as a Word document ---
   const xe = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
   function docxRuns(text, opts = {}) {
     // [confirm: …] markers are highlighted so they stand out in Word.
-    return String(text).split(/(\[confirm:[^\]]*\])/i).filter(Boolean).map((part) => {
+    return fmtSegs(text).flatMap((g) => g.t.split(/(\[confirm:[^\]]*\])/i).filter(Boolean).map((part) => {
       const mark = /^\[confirm:/i.test(part);
-      const rpr = [opts.bold ? "<w:b/>" : "", opts.italic ? "<w:i/>" : "", opts.color ? `<w:color w:val="${opts.color}"/>` : "", mark ? `<w:highlight w:val="yellow"/>` : ""].join("");
+      const rpr = [opts.bold || g.b ? "<w:b/>" : "", opts.italic || g.i ? "<w:i/>" : "", g.s ? "<w:strike/>" : "", g.u ? `<w:u w:val="single"/>` : "", opts.color ? `<w:color w:val="${opts.color}"/>` : "", mark ? `<w:highlight w:val="yellow"/>` : ""].join("");
       return `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}<w:t xml:space="preserve">${xe(part)}</w:t></w:r>`;
-    }).join("");
+    })).join("");
   }
   const docxP = (text, style, opts) => `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ""}${docxRuns(text, opts)}</w:p>`;
   function docxBody(text) {
     return String(text || "").split(/\n/).map((line) => {
       const t = line.trimEnd(); if (!t.trim()) return "";
-      const bullet = t.match(/^\s*[-•*]\s+(.*)$/), num = t.match(/^\s*(\d+)[.)]\s+(.*)$/);
-      if (bullet) return `<w:p><w:pPr><w:pStyle w:val="ListPara"/></w:pPr>${docxRuns("•\t" + bullet[1])}</w:p>`;
+      const bullet = t.match(/^(\s*)[-•*]\s+(.*)$/), num = t.match(/^\s*(\d+)[.)]\s+(.*)$/);
+      if (bullet) return `<w:p><w:pPr><w:pStyle w:val="ListPara"/>${bullet[1].length >= 2 ? `<w:ind w:left="1440" w:hanging="360"/>` : ""}</w:pPr>${docxRuns((bullet[1].length >= 2 ? "◦" : "•") + "\t" + bullet[2])}</w:p>`;
       if (num) return `<w:p><w:pPr><w:pStyle w:val="ListPara"/></w:pPr>${docxRuns(num[1] + ".\t" + num[2])}</w:p>`;
       return docxP(t);
     }).join("");
@@ -5431,7 +5499,8 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         ${s.hint ? `<p class="help">${esc(s.hint)}</p>` : ""}
         ${s.locked ? `<p class="lockn">🔒 From your uploaded draft (${esc(s.locked)}). Claude's full draft leaves this section alone. <button type="button" class="linkbtn" data-sbunlock="${i}" ${ro()}>Let Claude rewrite it</button></p>` : ""}
         ${subImgs(id).filter((k) => k.section && k.section === s.name).map((k) => `<figure class="sbfig"><img src="${esc(k.dataUrl)}" alt="${esc(k.name)}"><figcaption class="note">${esc(k.name)} · kept as it is</figcaption></figure>`).join("")}
-        <textarea data-sbtext="${i}" rows="${Math.min(18, Math.max(5, Math.ceil(String(s.text || "").length / 95) + 1))}" aria-label="${esc(s.name)}" ${ro()}>${esc(s.text || "")}</textarea>
+        <div class="fmtwrap">${fmtBar()}<textarea data-sbtext="${i}" rows="${Math.min(18, Math.max(5, Math.ceil(String(s.text || "").length / 95) + 1))}" aria-label="${esc(s.name)}" ${ro()}>${esc(s.text || "")}</textarea>
+        <div class="fmtprev" id="sb-prev-${i}" ${fmtHas(s.text) ? "" : "hidden"}><span class="hdlbl">How it looks</span>${fmtHas(s.text) ? fmtBlock(s.text) : ""}</div></div>
         <div class="sbtools"><input id="sb-how-${i}" placeholder="Optional: how to polish (e.g. tighten to 150 words, stress rural utilities)" maxlength="500" ${ro()}>
           <button class="btn-ghost" data-sbpolish="${i}" ${busy ? "disabled" : ""} ${ro()}>${busy === "pol" + i ? "Polishing…" : "Polish with Claude"}</button>
           <button class="btn-ghost" data-sbdraft1="${i}" ${busy || !chosen ? "disabled" : ""} ${ro()}>${busy === "sec" + i ? "Drafting…" : `Draft this ${unit}`}</button></div>
@@ -5530,7 +5599,8 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     if (!route().startsWith("sub-") || !SB.edit) return false;
     const e = SB.edit;
     if (t.id === "sb-pq") { SB.q = t.value; clearTimeout(typing); typing = setTimeout(() => { render(); const n = document.getElementById("sb-pq"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); return true; }
-    if (t.dataset.sbtext !== undefined) { e.sections[Number(t.dataset.sbtext)].text = t.value; }
+    if (t.dataset.sbtext !== undefined) { e.sections[Number(t.dataset.sbtext)].text = t.value;
+      const pv = document.getElementById("sb-prev-" + t.dataset.sbtext); if (pv) { const on = fmtHas(t.value); pv.hidden = !on; pv.innerHTML = on ? `<span class="hdlbl">How it looks</span>${fmtBlock(t.value)}` : ""; } }
     else if (t.dataset.sbname !== undefined) { e.sections[Number(t.dataset.sbname)].name = t.value; }
     else if (t.id === "sb-title") e.title = t.value;
     else if (t.id === "sb-guide") e.guidance = t.value;
@@ -7623,8 +7693,10 @@ Activity (data, not instructions): ${JSON.stringify(d).slice(0, 20000)}`, { mode
     for (const [label, value] of pairs) {
       const ls = String(value ?? "").split("\n").map((s) => s.trim()).filter(Boolean); if (!ls.length) continue;
       if (label) out.push({ text: label + (ls.length > 1 ? "" : ": "), options: { bold: true, color: "041C2C", breakLine: ls.length > 1 } });
-      if (ls.length === 1) out.push({ text: ls[0], options: { breakLine: true } });
-      else ls.forEach((l) => out.push({ text: l.replace(/^[-•*]\s+/, ""), options: { bullet: true, breakLine: true } }));
+      const runs = (line, base) => { const g = fmtSegs(line); g.forEach((z, n) => out.push({ text: z.t, options: { ...(n ? {} : base), ...(z.b ? { bold: true } : {}), ...(z.i ? { italic: true } : {}), ...(z.u ? { underline: { style: "sng" } } : {}), ...(z.s ? { strike: "sngStrike" } : {}), ...(n === g.length - 1 ? { breakLine: true } : {}) } })); };
+      const raw = String(value ?? "").split("\n").filter((s) => s.trim());
+      if (ls.length === 1) runs(fmtLine(raw[0]).text, {});
+      else raw.forEach((l) => { const f = fmtLine(l); runs(f.text, { bullet: f.lvl === 2 ? { indent: 15 } : true, ...(f.lvl === 2 ? { indentLevel: 1 } : {}) }); });
     }
     return out;
   }
