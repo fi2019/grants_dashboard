@@ -816,6 +816,14 @@ dialog.modal .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; 
 img.hs { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 6px }
 .ptop img.hs { width: 40px; height: 40px }
 .pcwrap { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start }
+.pclinks { display: grid; gap: 6px }
+.pclrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.pclrow .pcl-kind { flex: 0 1 230px; min-width: 0 }
+.pclrow .pcl-url { flex: 1 1 240px; min-width: 0 }
+.pclrow .pcl-label { flex: 0 1 160px; min-width: 0 }
+.pclinks > .btn-sm { justify-self: start }
+@media (max-width: 640px) { .pclrow { padding-bottom: 8px; border-bottom: 1px dashed var(--line) } }
+a.tag.pclchip { text-transform: none; letter-spacing: 0; white-space: nowrap; color: var(--link); background: var(--surface-2); border: 1px solid var(--line) }
 .pcphoto { display: grid; gap: 6px; justify-items: center; width: 140px }
 .pcphoto img, .pcph { width: 120px; height: 120px; border-radius: 50%; object-fit: cover }
 .pcph { display: grid; place-items: center; background: var(--n-partner, #ddd); color: #fff; font-size: 44px; font-weight: 700 }
@@ -6279,7 +6287,7 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
     ["partners", "Partners and consortia", `
       <ul>
         <li><b>Start at the top.</b> <b>Who we work with most</b> ranks partners by how often they're on submissions, pipeline decisions and teaming ideas. Consortia, Organizations and People are folded tables: open one, sort any column, and rate each record 1–5 stars. Each row shows the team's average and the average with everything under it (every rating at every level below, pooled).</li>
-        <li><b>People.</b> Give a person the type Person (or Researcher) under their organization; their page has contact details (title, primary and secondary email, phone, profile link), a headshot and the submissions and opportunities they're linked to.</li>
+        <li><b>People.</b> Give a person the type Person (or Researcher) under their organization; their page has contact details (title, primary and secondary email, phone, profile link), any number of <b>profile websites</b> (Google Scholar, ORCID, an NSF biosketch or CV such as SciENcv, ResearchGate, a lab page or anything else; the kind is read from the link unless you pick one, and they show as links in the People table), a headshot and the submissions and opportunities they're linked to.</li>
         <li><b>Parents and children.</b> Add the organization (for example University of Arkansas), then use <b>+ Add under</b> for its centers, departments, labs and people. The <b>Tree</b> view shows the whole hierarchy; click a name for its detail page.</li>
         <li><b>Focus areas drive matching.</b> Any open opportunity that mentions a partner's focus area is flagged as a possible joint submission. Word them the way funding announcements do ("OT cybersecurity", "grid modernization").</li>
         <li><b>Fill them in three ways:</b> type them; upload capability statements or decks and tick Claude's suggestions; or <b>Research online</b>, and the background worker drafts a cited summary within the hour.</li>
@@ -8114,7 +8122,7 @@ ${read.clean.slice(0, 60000)}
     const orgRow = (p) => { const l = links.get(p.id), own = teamAvg(rateable(p)), all = partnerRoll(p), n = descOf(p.id).length;
       return `<tr><td><a href="#partner-${esc(p.id)}"><b>${esc(p.name)}</b></a></td><td>${esc(p.type || "")}</td><td class="prate" data-sv="${own ? own.avg : ""}">${starsHtml(rateable(p))}</td><td data-sv="${all ? all.avg : ""}">${avgTxt(all)}</td><td class="num">${n}</td><td class="num">${l.subs.length}</td><td class="num">${l.opps.length}</td><td class="num">${l.ideas.length}</td></tr>`; };
     const personRow = (p) => { const l = links.get(p.id), par = p.parentId && S.partners[p.parentId], own = teamAvg(rateable(p));
-      return `<tr><td>${p.photo ? `<img class="hs" src="${esc(p.photo)}" alt="">` : ""}<a href="#partner-${esc(p.id)}"><b>${esc(p.name)}</b></a></td><td>${esc(p.title || "")}</td><td>${par ? `<a href="#partner-${esc(par.id)}">${esc(par.name)}</a>` : ""}</td><td>${esc(p.email || "")}</td><td class="prate" data-sv="${own ? own.avg : ""}">${starsHtml(rateable(p))}</td><td class="num">${l.subs.length}</td><td class="num">${l.opps.length}</td></tr>`; };
+      return `<tr><td>${p.photo ? `<img class="hs" src="${esc(p.photo)}" alt="">` : ""}<a href="#partner-${esc(p.id)}"><b>${esc(p.name)}</b></a></td><td>${esc(p.title || "")}</td><td>${par ? `<a href="#partner-${esc(par.id)}">${esc(par.name)}</a>` : ""}</td><td>${esc(p.email || "")}</td><td>${profileChips(p)}</td><td class="prate" data-sv="${own ? own.avg : ""}">${starsHtml(rateable(p))}</td><td class="num">${l.subs.length}</td><td class="num">${l.opps.length}</td></tr>`; };
     const consRow = (c) => { const own = teamAvg(rateCons(c)), all = consRoll(c), subs = Object.values(S.submissions).filter((x) => (x.consortia || []).includes(c.id)).length;
       return `<tr><td><b>${esc(c.name)}</b></td><td>${esc(consLeadName(c))}</td><td class="num">${consSize(c)}</td><td class="prate" data-sv="${own ? own.avg : ""}">${starsHtml(rateCons(c))}</td><td data-sv="${all ? all.avg : ""}">${avgTxt(all)}</td><td class="num">${subs}</td></tr>`; };
     const grp = (id, title, n, body, hint) => `<details class="panel pgroup" id="${id}" data-keep="${id}" ${openK(id) ? "open" : ""}><summary><h2>${title} <span class="note">${n}</span></h2><span class="note">${hint}</span></summary>${body}</details>`;
@@ -8123,11 +8131,36 @@ ${read.clean.slice(0, 60000)}
       <p class="help">Ranked by how often each appears: submissions count most, then pipeline decisions, then teaming ideas (including everything under an organization). Stars are the team's 1–5 ratings; the average with everything under it pools every rating at every level below.</p></section>
       ${grp("pg-cons", "Consortia", cons.length, cons.length ? `<div class="tablewrap"><table data-tkey="p-cons"><thead><tr><th>Consortium</th><th>Lead</th><th>Members</th><th>Team rating</th><th>Average with members</th><th>Submissions</th></tr></thead><tbody>${cons.map(consRow).join("")}</tbody></table></div>` : `<p class="empty">No consortia yet.</p>`, "Rate each consortium; the average includes its members and everything under them.")}
       ${grp("pg-orgs", "Organizations", orgs.length, orgs.length ? `<div class="tablewrap"><table data-tkey="p-orgs"><thead><tr><th>Organization</th><th>Type</th><th>Team rating</th><th>Average with everything under it</th><th>Under it</th><th>Submissions</th><th>Opportunities</th><th>Teaming ideas</th></tr></thead><tbody>${orgs.map(orgRow).join("")}</tbody></table></div>` : `<p class="empty">No organizations yet.</p>`, "Top-level organizations, with what's under them rolled up.")}
-      ${grp("pg-people", "People", people.length + subPeople.size, `${people.length ? `<div class="tablewrap"><table data-tkey="p-people"><thead><tr><th>Name</th><th>Title</th><th>Organization</th><th>Email</th><th>Team rating</th><th>Submissions</th><th>Opportunities</th></tr></thead><tbody>${people.map(personRow).join("")}</tbody></table></div>` : `<p class="empty">No people recorded as partners yet. Add one under an organization with the type Researcher or Person.</p>`}
+      ${grp("pg-people", "People", people.length + subPeople.size, `${people.length ? `<div class="tablewrap"><table data-tkey="p-people"><thead><tr><th>Name</th><th>Title</th><th>Organization</th><th>Email</th><th>Profiles</th><th>Team rating</th><th>Submissions</th><th>Opportunities</th></tr></thead><tbody>${people.map(personRow).join("")}</tbody></table></div>` : `<p class="empty">No people recorded as partners yet. Add one under an organization with the type Researcher or Person.</p>`}
         ${subPeople.size ? `<h3>Named only on submissions</h3><div class="tablewrap"><table data-tkey="p-subpeople"><thead><tr><th>Name</th><th>Organization</th><th>Email</th><th>Submissions</th></tr></thead><tbody>${[...subPeople.values()].map((z) => `<tr><td>${esc(z.name)}</td><td>${esc(z.org)}</td><td>${esc(z.email)}</td><td>${z.subs.map((id) => `<a href="${subLink(id)}">${esc(S.submissions[id]?.trackNo || short(S.submissions[id]?.title || "", 30))}</a>`).join(", ")}</td></tr>`).join("")}</tbody></table></div><p class="help">Add them as partner records (type Person, under their organization) to give them contact details, a headshot and ratings.</p>` : ""}`, "Researchers and contacts, with their contact details.")}`;
   }
   // Person detail: contact details and headshot.
-  const PC = { status: "", err: false };
+  const PC = { status: "", err: false, draft: null };
+  // Profile websites on a person: links: [{ kind, url, label? }]. The kind is picked, or read from the link's address.
+  const SITE_KINDS = [["scholar", "Google Scholar", /scholar\.google\./i], ["orcid", "ORCID", /orcid\.org/i], ["nsf", "NSF biosketch / CV (SciENcv, NSF)", /sciencv|ncbi\.nlm\.nih\.gov\/myncbi|nsf\.gov/i],
+    ["researchgate", "ResearchGate", /researchgate\.net/i], ["pubmed", "PubMed / NCBI bibliography", /pubmed\.ncbi|ncbi\.nlm\.nih\.gov\/(sites\/)?myncbi.*bibliograph/i], ["scopus", "Scopus", /scopus\.com/i],
+    ["github", "GitHub", /github\.com/i], ["university", "University or lab page", /\.edu(\/|$)/i], ["web", "Personal website", null], ["other", "Other", null]];
+  const siteKindLabel = (k) => SITE_KINDS.find(([v]) => v === k)?.[1] || "Website";
+  const guessKind = (url) => (SITE_KINDS.find(([, , re]) => re && re.test(url || "")) || ["web"])[0];
+  const siteLabel = (l) => l.kind === "other" && l.label ? l.label : siteKindLabel(l.kind).replace(/ \(.*\)$/, "");
+  const personLinks = (p) => (Array.isArray(p?.links) ? p.links : []).filter((l) => safeUrl(l?.url || ""));
+  const profileChips = (p) => personLinks(p).map((l) => `<a class="tag pclchip" href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener">${esc(siteLabel(l))} ↗</a>`).join(" ");
+  const pcLinksDraft = (p) => PC.draft?.pid === p.id ? PC.draft.links : (Array.isArray(p.links) ? p.links : []).map((l) => ({ ...l }));
+  // Keep what someone typed in the website rows across a redraw (adding or removing a row).
+  function pcReadLinks(pid) {
+    const rows = [...document.querySelectorAll("#pcontact .pclrow")];
+    const links = rows.map((r) => ({ kind: r.querySelector(".pcl-kind")?.value || "", url: (r.querySelector(".pcl-url")?.value || "").trim().slice(0, 400), label: (r.querySelector(".pcl-label")?.value || "").trim().slice(0, 60) }));
+    PC.draft = { pid, links }; return links;
+  }
+  const pcLinksHtml = (p, edit) => `<div class="wide pclinks"><span class="hdlbl">Profile websites <span class="note">Google Scholar, ORCID, NSF biosketch or CV, lab page…</span></span>
+          ${pcLinksDraft(p).map((l, i) => `<div class="pclrow"><select class="pcl-kind" aria-label="Kind of website" ${edit ? "" : "disabled"}><option value="">Detect from the link</option>${SITE_KINDS.map(([v, lab]) => `<option value="${v}" ${l.kind === v ? "selected" : ""}>${esc(lab)}</option>`).join("")}</select>
+            <input class="pcl-url" type="url" value="${esc(l.url || "")}" maxlength="400" placeholder="https://" aria-label="Website address" ${edit ? "" : "disabled"}>
+            ${l.kind === "other" ? `<input class="pcl-label" value="${esc(l.label || "")}" maxlength="60" placeholder="Name, e.g. DBLP" aria-label="Website name" ${edit ? "" : "disabled"}>` : ""}
+            ${safeUrl(l.url || "") ? `<a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener" class="note">Open ↗</a>` : ""}
+            ${edit ? `<button type="button" class="btn-ghost btn-sm" data-pclrm="${i}" aria-label="Remove this website">Remove</button>` : ""}</div>`).join("") || (edit ? "" : `<p class="note">None yet.</p>`)}
+          ${edit ? `<button type="button" class="btn-ghost btn-sm" data-pcladd="${esc(p.id)}">+ Add a website</button>` : ""}</div>`;
+  // Redraw only the website rows, so other contact fields being typed in aren't reset.
+  function pcRedrawLinks(pid) { const box = document.querySelector("#pcontact .pclinks"), p = S.partners[pid]; if (!box || !p) return render(); const tmp = document.createElement("div"); tmp.innerHTML = pcLinksHtml({ ...p, id: pid }, Boolean(db && canWrite)); box.replaceWith(tmp.firstElementChild); }
   function personContactHtml(p) {
     const edit = db && canWrite, f = (id, label, v, type = "text", ph = "") => `<label>${label}<input id="${id}" type="${type}" value="${esc(v || "")}" maxlength="200" placeholder="${ph}" ${edit ? "" : "disabled"}></label>`;
     return `<section class="panel" id="pcontact"><h2>Contact</h2><div class="pcwrap">
@@ -8135,15 +8168,18 @@ ${read.clean.slice(0, 60000)}
         ${edit ? `<label class="upload btn-sm">${p.photo ? "Change headshot" : "Add headshot"}<input type="file" id="pc-photo" accept="image/png,image/jpeg,image/webp"></label>${p.photo ? `<button type="button" class="btn-ghost btn-sm" data-pcnophoto="1">Remove</button>` : ""}` : ""}</div>
       <div class="form" style="flex:1">${f("pc-title", "Title", p.title, "text", "e.g. Associate Professor")}${f("pc-email", "Primary email", p.email, "email", "name@example.edu")}${f("pc-email2", "Secondary email", p.email2, "email")}
         ${f("pc-phone", "Phone", p.phone, "tel")}${f("pc-linkedin", "LinkedIn or profile page", p.linkedin, "url", "https://")}${f("pc-office", "Office or location", p.office)}
+        ${pcLinksHtml(p, edit)}
         ${edit ? `<div class="wide btns"><button class="btn" data-pcsave="${esc(p.id)}">Save contact</button><span class="job${PC.err ? " err" : ""}" id="pc-status" role="status">${esc(PC.status)}</span></div>` : ""}</div></div>
       <p class="note">Professional contact details only. Everyone who can open this page can see them. The primary email is used by the Message Center.</p></section>`;
   }
   async function pcSave(pid) {
     const v = (id) => (document.getElementById(id)?.value || "").trim().slice(0, 200), em = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-    const body = { title: v("pc-title"), email: v("pc-email"), email2: v("pc-email2"), phone: v("pc-phone"), linkedin: v("pc-linkedin"), office: v("pc-office") };
+    const links = pcReadLinks(pid).filter((l) => l.url).map((l) => ({ kind: l.kind || guessKind(l.url), url: l.url, ...(l.kind === "other" && l.label ? { label: l.label } : {}) }));
+    if (links.some((l) => !safeUrl(l.url))) { PC.status = "Each website should start with https://"; PC.err = true; return render(); }
+    const body = { title: v("pc-title"), email: v("pc-email"), email2: v("pc-email2"), phone: v("pc-phone"), linkedin: v("pc-linkedin"), office: v("pc-office"), links: links.slice(0, 20) };
     if ((body.email && !em.test(body.email)) || (body.email2 && !em.test(body.email2))) { PC.status = "Check the email addresses."; PC.err = true; return render(); }
     if (body.linkedin && !safeUrl(body.linkedin)) { PC.status = "The profile link should start with https://"; PC.err = true; return render(); }
-    try { await db.doc("partners/" + pid).update(await stamp(body)); S.partners[pid] = { ...S.partners[pid], ...body }; PC.status = "Saved."; PC.err = false;
+    try { await db.doc("partners/" + pid).update(await stamp(body)); S.partners[pid] = { ...S.partners[pid], ...body }; PC.status = "Saved."; PC.err = false; PC.draft = null; dirty = false;
       logChange({ kind: "partner", action: "updated the contact details of", targetId: pid, targetName: S.partners[pid].name, changes: [] }); render(); }
     catch (err) { PC.status = errMsg(err); PC.err = true; render(); }
   }
@@ -8175,12 +8211,15 @@ ${read.clean.slice(0, 60000)}
     if (ds.pvsave) { pvSave(); return true; }
     if (ds.pvdel) { armed.delete("pv:" + ds.pvdel); const n = S.personas[ds.pvdel]?.name; db.doc("personas/" + ds.pvdel).delete().then(() => { const x = { ...S.personas }; delete x[ds.pvdel]; S.personas = x; PV.open = null; logChange({ kind: "subtype", action: "deleted the persona or voice", targetName: n, changes: [] }); render(); }, (err) => pvStatus(errMsg(err), true)); return true; }
     if (ds.pcsave) { pcSave(ds.pcsave); return true; }
+    if (ds.pcladd) { const links = pcReadLinks(ds.pcladd); links.push({ kind: "", url: "" }); pcRedrawLinks(ds.pcladd); [...document.querySelectorAll("#pcontact .pcl-url")].pop()?.focus(); return true; }
+    if (ds.pclrm !== undefined) { const pid = decodeURIComponent(route().slice(8)), links = pcReadLinks(pid); links.splice(Number(ds.pclrm), 1); pcRedrawLinks(pid); return true; }
     if (ds.pcnophoto) { const pid = decodeURIComponent(route().slice(8)); db.doc("partners/" + pid).update({ photo: null }).then(() => { S.partners[pid] = { ...S.partners[pid], photo: null }; render(); }); return true; }
     if (ds.ptexpand !== undefined) { for (const id of Object.keys(S.partners)) KEEP.set("pt:" + id, ds.ptexpand === "1"); render(); return true; }
     return false;
   }
   function setChange(t) {
     if (t.dataset?.perm) { const [sid, k] = t.dataset.perm.split("|"); setPerm(sid, k, t.checked); return true; }
+    if (t.classList?.contains("pcl-kind")) { const pid = decodeURIComponent(route().slice(8)); pcReadLinks(pid); pcRedrawLinks(pid); return true; }
     if (t.id === "pc-photo") { const f = t.files[0]; t.value = ""; pcPhoto(decodeURIComponent(route().slice(8)), f); return true; }
     if (t.id === "hd-persona" || t.id === "hd-voice") { const id = hdId(); if (!id) return false; const f = t.id === "hd-persona" ? "personaId" : "voiceId"; hdSave(id, { [f]: t.value || null }, [{ field: f, label: f === "personaId" ? "Persona" : "Voice", to: S.personas[t.value]?.name || "default" }]); return true; }
     if ((t.id === "mc-persona" || t.id === "mc-voice") && MC.open && S.campaigns[MC.open]) { const cid = MC.open, f = t.id === "mc-persona" ? "personaId" : "voiceId"; stamp({ [f]: t.value || null }).then((b) => db.doc("campaigns/" + cid).update(b).then(() => { S.campaigns[cid] = { ...S.campaigns[cid], ...b }; mcStatus("Saved."); })).catch((err) => mcStatus(errMsg(err), true)); return true; }
