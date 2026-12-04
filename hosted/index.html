@@ -617,6 +617,31 @@ dialog.modal .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; 
 .sbdlopt { display: inline-flex; gap: 4px; align-items: center }
 .fbbox, .rtbox { display: grid; gap: 6px; border-radius: 6px; padding: 10px 12px; font-size: 14px; line-height: 1.5 }
 .fbbox { background: var(--fb-bg); color: var(--fb-ink); border: 1px solid var(--fb-line) }
+/* posting-agency check */
+.agcheck { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; border: 1px solid transparent }
+.agcheck > span { font-weight: 700; line-height: 1.4 }
+.agcheck ul { margin: 4px 0 0; padding-left: 18px }
+.agcheck.ok { background: var(--good-bg); color: var(--good) } .agcheck.ok a { color: inherit }
+.agcheck.bad { background: var(--bad-bg); color: var(--bad) } .agcheck.bad a { color: inherit; font-weight: 600 }
+.agcheck.warn { background: var(--warn-bg); color: var(--warn) } .agcheck.info { background: var(--info-bg); color: var(--info) }
+.agcheck.idle { background: none; color: var(--muted); padding: 0; font-size: 13px }
+.agcheck .note { color: inherit; opacity: .85 }
+.agb { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px }
+.agb.bad { background: var(--bad-bg); color: var(--bad) } .agb.warn { background: var(--warn-bg); color: var(--warn) }
+/* staff comments (DESIGN.md 4.15) */
+.cmlist { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px }
+.cm { border-left: 3px solid var(--idle-bg); padding: 2px 0 2px 10px }
+.cmhd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px }
+.cmhd img, .cmini { width: 22px; height: 22px; border-radius: 50%; flex: none }
+.cmini { display: inline-grid; place-items: center; background: var(--info-bg); color: var(--info); font-size: 11px; font-weight: 600 }
+.cmact { margin-left: auto; display: flex; gap: 4px }
+.cmtext { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 3px; font-size: 14px }
+.cmadd textarea, .cmedit textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical }
+.cmadd .btns, .cmedit .btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px }
+.cmcompact { margin-top: 8px }
+.cmcompact > summary { cursor: pointer; font-size: 13px; color: var(--muted); width: fit-content }
+.cmcompact[open] > summary { margin-bottom: 8px }
+.cmn { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--info); color: var(--on-navy); font-size: 11px; text-align: center }
 .rtbox { background: var(--rt-bg); color: var(--rt-ink); border: 1px solid var(--rt-line) }
 .fbbox p, .rtbox p { margin: 0 }
 .fbbox ul, .rtbox ul, .rtbox ol { margin: 0; padding-left: 18px; display: grid; gap: 4px }
@@ -1094,7 +1119,7 @@ details.addform[open] > summary::before { content: "− " }
 
   let OPPS = [], META = { profile: { federalAgencies: [], searchKeywords: [], capabilities: [], partners: [], goodFit: [], poorFit: [] } };
   // Shared, team-editable state (db collections).
-  const S = { decisions: {}, sources: {}, partners: {}, categories: {}, keywords: {}, profile: {}, history: {}, ratings: {}, partnerDocs: {}, research: {}, settings: {}, coaching: {}, teaming: {}, concepts: {}, proposals: {}, people: {}, teamingSaved: {}, staff: {}, staffDocs: {}, consortia: {}, forgeDocs: {}, manual: {}, lookups: {}, submissions: {}, awards: {}, awardDocs: {}, subTypes: {}, subTypeDocs: {} };
+  const S = { decisions: {}, sources: {}, partners: {}, categories: {}, keywords: {}, profile: {}, history: {}, ratings: {}, partnerDocs: {}, research: {}, settings: {}, coaching: {}, teaming: {}, concepts: {}, proposals: {}, people: {}, teamingSaved: {}, staff: {}, staffDocs: {}, consortia: {}, forgeDocs: {}, manual: {}, lookups: {}, submissions: {}, awards: {}, awardDocs: {}, subTypes: {}, subTypeDocs: {}, comments: {} };
   // Effective Forge profile: the repo's profile file, overridden by the team's edits (profile/main).
   const P = () => ({ ...META.profile, ...(S.profile.main || {}) });
   const leadDays = () => Math.min(90, Math.max(1, Number(P().internalReviewLeadDays) || 14));
@@ -1112,6 +1137,51 @@ details.addform[open] > summary::before { content: "− " }
   const hf = { kind: "", who: "" };   // history filters   // id being edited, or "new"
   const draftMembers = {};      // category form: ids picked so far
   const armed = new Set();      // remove buttons awaiting confirmation
+  // ---------- staff comments ----------
+  // comments/<id>: { target, targetName, text, by, at, editedAt? }. A target is "opp:<opportunity id>", "arr:<opportunity id>"
+  // (a teaming arrangement), "topics:<concepts id>" (a set of Teaming topic ideas) or "sub:<submission id>" (any draft submission).
+  const CM = { drafts: {}, edit: null, editText: "", open: new Set(), status: {} };
+  const commentsFor = (target) => Object.entries(S.comments).map(([id, c]) => ({ id, ...c })).filter((c) => c.target === target).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const cmKey = (target) => target.replace(/[^A-Za-z0-9]/g, "_");
+  function commentsHtml(target, targetName, compact) {
+    const list = commentsFor(target), k = cmKey(target), n = list.length;
+    const face = (id) => avatars[id] ? `<img src="${esc(avatars[id])}" alt="">` : `<span class="cmini" aria-hidden="true">${esc((names[id] || "?").trim().charAt(0).toUpperCase())}</span>`;
+    const item = (c) => { const mine = c.by && c.by === me, ak = "cm:" + c.id;
+      const body = CM.edit === c.id
+        ? `<div class="cmedit"><textarea id="cm-edit" rows="3" maxlength="4000" data-nodirty aria-label="Edit your comment">${esc(CM.editText)}</textarea><div class="btns"><button type="button" class="btn" data-cmsave="${esc(c.id)}">Save</button><button type="button" class="btn-ghost" data-cmcancel="1">Cancel</button></div></div>`
+        : `<div class="cmtext">${esc(c.text)}</div>`;
+      return `<li class="cm"><div class="cmhd">${face(c.by)}<b>${esc(c.by ? names[c.by] || (mine ? "You" : "A teammate") : "Someone")}</b><span class="note">${fmtDate(c.at)}${c.editedAt ? " · edited" : ""}</span>
+          ${mine && canWrite && CM.edit !== c.id ? `<span class="btns cmact">${armed.has(ak) ? `<button type="button" class="btn-danger btn-sm" data-cmdel="${esc(c.id)}">Confirm delete</button><button type="button" class="btn-ghost btn-sm" data-disarm="${esc(ak)}">Cancel</button>`
+            : `<button type="button" class="btn-ghost btn-sm" data-cmedit="${esc(c.id)}">Edit</button><button type="button" class="btn-ghost btn-sm" data-arm="${esc(ak)}">Delete</button>`}</span>` : ""}</div>${body}</li>`; };
+    const inner = `${n ? `<ul class="cmlist">${list.map(item).join("")}</ul>` : `<p class="note" style="margin:0 0 8px">No comments yet.</p>`}
+      <form class="cmadd" data-cmform="${esc(target)}" data-cmname="${esc(short(targetName || "", 200))}"><textarea id="cm-new-${k}" rows="2" maxlength="4000" data-nodirty placeholder="Add a comment for the team…" aria-label="Add a comment" ${ro()}>${esc(CM.drafts[target] || "")}</textarea>
+        <div class="btns"><button class="btn btn-sm" ${ro()}>Post comment</button><span class="note">Ctrl+Enter posts. Everyone on the team can see comments.</span><span class="job" role="status">${esc(CM.status[target] || "")}</span></div></form>`;
+    if (compact) return `<details class="cmts cmcompact" data-cmdet="${esc(target)}" ${CM.open.has(target) ? "open" : ""}><summary>💬 Comments${n ? ` <span class="cmn">${n}</span>` : ""}</summary>${inner}</details>`;
+    return `<section class="panel cmts" id="cm-${k}"><h2>Comments ${n ? `<span class="note">${n}</span>` : ""}</h2>${inner}</section>`;
+  }
+  const cmCount = (target) => { const n = commentsFor(target).length; return n ? `<span class="note" title="${n} staff ${n === 1 ? "comment" : "comments"}">💬 ${n}</span>` : ""; };
+  async function postComment(target, targetName) {
+    const box = document.getElementById("cm-new-" + cmKey(target)), text = String(box?.value || "").trim().slice(0, 4000);
+    if (!text || !db || !canWrite) return;
+    try {
+      await db.collection("comments").doc().set(await stamp({ target, targetName: targetName || "", text, by: me || null, at: new Date().toISOString() }));
+      delete CM.drafts[target]; CM.status[target] = ""; if (box) box.value = "";
+      const kind = target.split(":")[0];
+      logChange({ kind: kind === "sub" ? "submission" : kind === "opp" ? "decision" : "teaming", action: "commented on", targetId: kind === "opp" ? target.slice(4) : undefined, targetName: targetName || "", changes: [{ field: "comment", label: "Comment", to: short(text, 300) }] });
+      render();
+    } catch (err) { CM.status[target] = errMsg(err); render(); }
+  }
+  async function saveCommentEdit(id) {
+    const c = S.comments[id], text = String(document.getElementById("cm-edit")?.value || "").trim().slice(0, 4000);
+    if (!c || !text || c.by !== me) return;
+    try { await db.doc("comments/" + id).set(await stamp({ ...c, text, editedAt: new Date().toISOString() })); CM.edit = null; render(); }
+    catch (err) { CM.status[c.target] = errMsg(err); render(); }
+  }
+  async function deleteComment(id) {
+    const c = S.comments[id]; armed.delete("cm:" + id); if (!c || c.by !== me) return render();
+    try { await db.doc("comments/" + id).delete(); logChange({ kind: c.target.startsWith("sub:") ? "submission" : c.target.startsWith("opp:") ? "decision" : "teaming", action: "deleted a comment on", targetId: c.target.startsWith("opp:") ? c.target.slice(4) : undefined, targetName: c.targetName || "", changes: [] }); render(); }
+    catch (err) { CM.status[c.target] = errMsg(err); render(); }
+  }
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
   const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : null;
@@ -1183,7 +1253,7 @@ details.addform[open] > summary::before { content: "− " }
   const ROLE_TEXT = { lead: "Forge can lead", either: "Lead or partner", partner: "Partner role", unclear: "Lead: check notice" };
   const roleOf = (o) => o.evaluation?.forgeRole || o.leadRole || "unclear";
   const roleWhy = (o) => o.evaluation?.roleRationale || o.leadReason || "";
-  const roleHtml = (o) => { const r = roleOf(o); return `<span class="role ${r}" title="${esc(roleWhy(o))}">${ROLE_TEXT[r]}</span>`; };
+  const roleHtml = (o) => { const r = roleOf(o); return `<span class="role ${r}" title="${esc(roleWhy(o))}">${ROLE_TEXT[r]}</span>${agencyBadge(o)}`; };
   // Funding vehicle labels (SBIR, BAA, Grant…) computed by the scanner from the listing.
   const MECH_ORDER = ["SBIR", "STTR", "BAA", "CSO", "OT", "Prize / challenge", "Fellowship", "RFI", "Notice of intent", "Forecast", "Grant", "Cooperative agreement", "Contract", "Foundation", "Agreement", "Congressional request", "Membership", "Other"];
   const MECH_CLASS = { SBIR: "sbir", STTR: "sttr", BAA: "baa", CSO: "cso", OT: "ot", Grant: "grant", "Cooperative agreement": "coop", Contract: "contract", Foundation: "fdn", Agreement: "agr", "Congressional request": "cong", Membership: "memb" };
@@ -1736,6 +1806,7 @@ ${String(text).slice(0, SEND_CHARS)}
           <div><div class="meta" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);font-size:13px">${srcTag(o)}${esc(o.agency)} ${o.number ? `<span class="mono">${esc(o.number)}</span>` : ""} ${pill(st)} ${roleHtml(o)} ${mechHtml(o)}</div>
             <h1 style="font-size:24px;margin-top:6px">${esc(o.title)}</h1>
             ${o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${o.source === "dhs-apfs" ? "View the DHS forecast page (download the full forecast there) ↗" : o.source === "teaming" ? "Open the funding sponsor's page ↗" : o.source === "manual" ? (o.manual?.import === "asana" ? (/drive\.google|docs\.google/.test(o.url) ? "Open the Google Drive folder ↗" : "Open the link from Asana ↗") : "Open the official listing ↗") : "View the official listing on Grants.gov ↗"}</a>` : ""}</div>
+          ${agencyCheckHtml(o)}
           ${(() => { const subs = subsFor(o.id); return `<div class="sbstart">${subs.map((x) => `<a class="btn${subs.length === 1 ? "" : "-ghost"}" href="${subLink(x.id)}">${x.kind === "iarpa" ? "Open IARPA draft" : "Open submission"}: ${esc(short(x.title, 60))} <span class="note">(${SUB_STATUS[x.status] || "Concept"})</span></a>`).join("")}
             <button class="${subs.length ? "btn-ghost" : "btn"}" data-substart="${esc(o.id)}" ${ro()}>${subs.length ? "Start another submission" : "Start a submission concept"}</button>
             ${isIarpaMarketplace(o) ? `<button class="btn-ghost" data-iarpastart="${esc(o.id)}" ${ro()}>Draft IARPA Submission</button>` : ""}</div>`; })()}
@@ -1773,6 +1844,7 @@ ${String(text).slice(0, SEND_CHARS)}
             ${ev.risks.length ? sec("Risks and open questions", `<ul style="margin:0;padding-left:18px">${ev.risks.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>`) : ""}
             <p class="note" style="margin:0">Evaluated ${fmtDate(ev.evaluatedAt)} · ${esc(ev.model)}. AI-generated; verify before relying on it.</p>`
           : o.source === "teaming" ? "" : `<p class="panel empty">Not yet evaluated by Claude. The score shown is a keyword pre-score.</p>`}
+          ${commentsHtml("opp:" + o.id, o.title)}
           ${(() => { const hs = Object.values(S.history).filter((h) => (h.kind === "decision" || h.kind === "rating") && h.targetId === o.id).sort((a, b) => String(b.at).localeCompare(String(a.at)));
             return hs.length ? `<section class="panel"><h2>Change history</h2><ul class="hist">${hs.map((h) => entryHtml(h, false)).join("")}</ul></section>` : ""; })()}
           ${coachingHtml(o)}
@@ -1948,7 +2020,7 @@ ${String(text).slice(0, SEND_CHARS)}
         const d = S.decisions[o.id] || {};
         return `<div class="card" ${canMove ? `draggable="true"` : ""} data-card="${o.id}">
           <span style="display:flex;justify-content:space-between;gap:8px"><a class="ttl" href="#opp-${o.id}">${esc(o.title)}</a>${scoreHtml(o)}</span>
-          <span class="note">${esc(o.agency)}</span><span style="display:flex;flex-wrap:wrap;gap:4px">${o.source === "teaming" || o.source === "manual" ? srcTag(o) : ""}${mechHtml(o)}${roleHtml(o)}</span>${catsFor(o).length ? `<span class="cats" style="margin-top:0">${catsFor(o).slice(0, 3).map((x) => `<span class="cat">${esc(x.name)}</span>`).join("")}</span>` : ""}${deadlineCell(o)}${(d.owners || []).length ? `<span class="note">Owner${d.owners.length > 1 ? "s" : ""}: ${esc(ownerNames(d.owners).join(", "))}</span>` : d.owner ? `<span class="note">Owner: ${esc(d.owner)}</span>` : ""}
+          <span class="note">${esc(o.agency)}${commentsFor("opp:" + o.id).length ? ` · 💬 ${commentsFor("opp:" + o.id).length}` : ""}</span><span style="display:flex;flex-wrap:wrap;gap:4px">${o.source === "teaming" || o.source === "manual" ? srcTag(o) : ""}${mechHtml(o)}${roleHtml(o)}</span>${catsFor(o).length ? `<span class="cats" style="margin-top:0">${catsFor(o).slice(0, 3).map((x) => `<span class="cat">${esc(x.name)}</span>`).join("")}</span>` : ""}${deadlineCell(o)}${(d.owners || []).length ? `<span class="note">Owner${d.owners.length > 1 ? "s" : ""}: ${esc(ownerNames(d.owners).join(", "))}</span>` : d.owner ? `<span class="note">Owner: ${esc(d.owner)}</span>` : ""}
           ${(() => { const ss = subsFor(o.id).filter((x) => x.status !== "archived"); return ss.length && show === "opps" ? `<span class="note">📝 ${ss.map((x) => `<a href="${subLink(x.id)}">Submission: ${SUB_STATUS[x.status] || "Concept"}</a>`).join(" · ")}</span>` : ""; })()}
           ${canMove ? `<select class="move" data-move="${o.id}" aria-label="Move ${esc(o.title)} to another stage">${STAGES.map((st) => `<option value="${st}" ${st === c ? "selected" : ""}>${st === c ? "Move to…" : LABEL[st]}</option>`).join("")}</select>` : ""}
         </div>`;
@@ -2786,12 +2858,33 @@ Reply with only a JSON object:
 
   // ---------- past awards ----------
   // Notice documents, other listings of the same opportunity and source updates, from the daily scan.
+  // What the posting agency's own site says about the opportunity (daily scan step 2c, or the lookup worker for team records).
+  const agencyChk = (o) => o.agencyCheck || o.manual?.agencyCheck || null;
+  const AGST = { active: ["ok", "✓", "Confirmed on"], forecast: ["info", "ⓘ", "Announced, not open yet, on"], archived: ["bad", "⚠", "Archived on"], closed: ["bad", "⚠", "Not open on"], not_found: ["warn", "⚠", "Not found on"], unknown: ["info", "ⓘ", "Checked on"], unreachable: ["idle", "…", "Couldn't reach"] };
+  function agencyBadge(o) {
+    const c = agencyChk(o); if (!c || !["archived", "closed", "not_found"].includes(c.status)) return "";
+    return `<span class="agb ${AGST[c.status][0]}" title="${esc(c.statusText || "")}">${c.status === "archived" ? "Archived at agency" : c.status === "closed" ? "Not open at agency" : "Not on agency site"}</span>`;
+  }
+  function agencyCheckHtml(o) {
+    if (o.source === "teaming" || o.source === "dhs-apfs") return "";
+    const c = agencyChk(o);
+    if (!c) return o.source === "manual" ? "" : `<p class="agcheck idle"><span aria-hidden="true">…</span> <span>Not yet confirmed with the posting agency. The daily scan checks each listing on the agency's own site.</span></p>`;
+    const [cls, icon, lead] = AGST[c.status] || AGST.unknown;
+    const lv = c.latestVersion, lvNum = lv && String(lv.number || "").replace(/^(NSF|PD)\s*/i, "").trim();
+    const inHere = lvNum && OPPS.find((x) => x.id !== o.id && String(x.number || "").replace(/\s/g, "") === lvNum.replace(/\s/g, ""));
+    const site = safeUrl(c.url) ? `<a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">${esc(c.site)} ↗</a>` : esc(c.site);
+    const extra = [c.deadlineText ? `<li><b>Dates on the agency's site:</b> ${esc(c.deadlineText)}</li>` : "", ...(c.differences || []).map((t) => `<li>${esc(t)}</li>`),
+      c.summary ? `<li><b>The agency's summary:</b> ${esc(short(c.summary, 600))}</li>` : ""].filter(Boolean);
+    return `<div class="agcheck ${cls}" id="agency-check"><span aria-hidden="true">${icon}</span><div><b>${lead} ${site}</b> <span class="note">· ${c.by === "claude" ? "checked by Claude" : "checked automatically"} ${fmtDate(c.checkedAt)}</span>
+      <div>${esc(c.statusText || "")}${lv ? ` ${inHere ? `<a href="#opp-${esc(inHere.id)}">Open ${esc(lv.number)} in the dashboard →</a>` : safeUrl(lv.url) ? `<a href="${esc(safeUrl(lv.url))}" target="_blank" rel="noopener">See ${esc(lv.number)} ↗</a>` : ""}` : ""}</div>
+      ${extra.length ? `<ul class="note">${extra.join("")}</ul>` : ""}</div></div>`;
+  }
   function noticeDocsHtml(o) {
     const m = o.manual || {}, docs = o.documents || m.documents || [], also = o.alsoListedAt || m.alsoListedAt || [], ch = o.changes || [], facts = o.noticeFacts;
     if (o.source === "teaming") return "";
     if (!docs.length && !also.length && !ch.length && !o.reevaluate) return o.source === "manual" ? "" : `<section class="panel"><h2>Notice and documents</h2><p class="empty">${o.noticeChecked ? "The daily scan found no attachments or links to the notice for this listing." : "The daily scan hasn't looked for this listing's notice yet. It reads the NOFO or solicitation from the listing's attachments and links, best fits first."}</p></section>`;
     const ROLE = { notice: "Notice", template: "Template", form: "Form", other: "Other" };
-    const docRow = (d) => `<li><span class="tag">${ROLE[d.role] || "Other"}</span> ${safeUrl(d.url) ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${esc(d.name)}</a>` : esc(d.name)} <span class="note">${esc(String(d.kind || "").toUpperCase())}${d.pages ? ` · ${d.pages} pages` : ""}${d.chars ? ` · read by the scan` : d.role === "notice" || d.role === "other" ? "" : " · listed, not read"}${d.error ? ` · couldn't read (${esc(d.error)})` : ""}${d.from === "page" ? " · found on a linked page" : d.from === "link" ? " · linked from the listing" : ""}</span></li>`;
+    const docRow = (d) => `<li><span class="tag">${ROLE[d.role] || "Other"}</span> ${safeUrl(d.url) ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${esc(d.name)}</a>` : esc(d.name)} <span class="note">${esc(String(d.kind || "").toUpperCase())}${d.pages ? ` · ${d.pages} pages` : ""}${d.chars ? ` · read by the scan` : d.role === "notice" || d.role === "other" ? "" : " · listed, not read"}${d.error ? ` · couldn't read (${esc(d.error)})` : ""}${d.from === "page" ? " · found on a linked page" : d.from === "link" ? " · linked from the listing" : d.from === "agency" ? " · from the agency's own site" : ""}</span></li>`;
     const notice = docs.filter((d) => d.role === "notice" || d.role === "other"), mats = docs.filter((d) => d.role === "template" || d.role === "form");
     const alsoRow = (a) => { const there = a.pageId && OPPS.some((x) => x.id === a.pageId);
       return `<li>${there ? `<a href="#opp-${esc(a.pageId)}">${esc(a.title)}</a>` : safeUrl(a.url) ? `<a href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)} <span class="note">${esc(a.source)}${a.number ? ` · <span class="mono">${esc(a.number)}</span>` : ""} · ${esc(a.reason || "")}${a.seenAt ? ` · ${fmtDate(a.seenAt)}` : ""}</span></li>`; };
@@ -3734,7 +3827,8 @@ Opportunity: ${JSON.stringify(o ? { title: o.title, agency: o.agency, descriptio
         <div class="ia-pv"><div id="ia-prev-${n}">${iaSlideHtml(n, deck)}</div><p class="ia-fit" id="ia-fit-${n}" hidden>⚠ Too much for one slide: some text is cut off. Shorten it.</p></div></section>`).join("")}
         ${iaFormHtml(deck)}</div>
       <section class="panel" id="ia-check"><div id="ia-checkbody">${iaCheckHtml(x, deck)}</div></section>
-      <section class="panel" id="ia-review">${iaReviewHtml(x, deck)}</section>`;
+      <section class="panel" id="ia-review">${iaReviewHtml(x, deck)}</section>
+      ${commentsHtml("sub:" + id, x.title)}`;
   }
   // The online submission form [VII.2]: the fields that have limits or choices; the rest come from slide 1.
   function iaFormHtml(deck) {
@@ -4525,6 +4619,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
           ${rv.suggestions.length ? `<div><span class="stlbl">Suggested changes</span><ul>${rv.suggestions.map((s) => `<li>${s.section ? `<b>${esc(s.section)}:</b> ` : ""}${esc(s.suggestion)}</li>`).join("")}</ul></div>` : ""}
           ${rv.confirm.length ? `<div><span class="stlbl">For the team to confirm</span><ul>${rv.confirm.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}
         </section>` : ""}
+        ${commentsHtml("sub:" + id, x.title)}
         <div class="btns">${armed.has("sub:" + id) ? `<button class="btn-danger" data-sbremove="1">Confirm delete submission</button><button class="btn-ghost" data-disarm="sub:${esc(id)}">Cancel</button>` : `<button class="btn-ghost" data-arm="sub:${esc(id)}" ${ro()}>Delete submission</button>`}</div>
       </div>`;
   }
@@ -4589,7 +4684,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
   // Close the Stages menu when clicking elsewhere.
   document.addEventListener("click", (ev) => { const sp = document.getElementById("stagepick"); if (sp && sp.open && ev.target.isConnected && !sp.contains(ev.target)) { sp.open = false; stageMenuOpen = false; } });
   document.addEventListener("toggle", (ev) => { if (ev.target.id === "stagepick") stageMenuOpen = ev.target.open; }, true);
-  addEventListener("beforeunload", (ev) => { if (SB.dirty || unsavedForm()) { ev.preventDefault(); ev.returnValue = ""; } });
+  addEventListener("beforeunload", (ev) => { if (SB.dirty || unsavedForm() || Object.values(CM.drafts).some((v) => String(v).trim()) || CM.edit) { ev.preventDefault(); ev.returnValue = ""; } });
   // ---------- history ----------
   const KIND_LABEL = { subtype: "Submission type", rating: "Rating", decision: "Decision", source: "Funding sponsor", partner: "Partner", category: "Category", keyword: "Keyword", profile: "Profile", scan: "Scan", teaming: "Teaming", staff: "Staff", submission: "Submission" };
   const show = (v) => v === null || v === undefined || v === "" ? "(empty)" : Array.isArray(v) ? (v.length ? v.join(", ") : "(empty)") : String(v);
@@ -4929,6 +5024,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         automatedChecks: (o.criteria || []).map((c) => `${c.label}: ${c.status} (${String(c.evidence || "").slice(0, 200)})`),
         noticeText: notice ? notice.slice(0, noticeBudget) : null, noticeSource: notice ? ((o.documents || m.documents || []).find((d) => d.role === "notice")?.name || m.sourceDoc || "the notice") : null,
         noticeDocuments: (o.documents || m.documents || []).map((d) => `${d.role}: ${d.name}`).slice(0, 8),
+        agencySite: agencyChk(o) ? `${agencyChk(o).site}: ${agencyChk(o).statusText}${(agencyChk(o).differences || []).length ? " " + agencyChk(o).differences.join(" ") : ""}` : undefined,
         howToSubmit: o.noticeFacts?.submission || undefined,
         reviewCriteria: co?.whatReviewersReward || undefined, requiredSections: co?.outline?.map((x) => x.section) || undefined,
         submissionRules: iarpa ? typeBase(iarpa, 6000, ["Notice (rules and scoring)", "Submission rules", "Scoring and evaluation criteria", "Template"]) : undefined,
@@ -4962,7 +5058,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         const loaded = board.items.includes("o:" + o.id) && pids.every((pid) => board.items.includes("p:" + pid));
         return `<div class="arrrow"><div class="arrmain"><a href="#opp-${esc(o.id)}" class="ttl">${esc(o.title)}</a>
             <div class="meta" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin-top:2px">${pill(stageOf(o))}${dlHtml(o.closeDate)}<span>${esc(o.agency)}</span></div>
-            <div class="people" style="margin-top:6px">${(d.consortia || []).map((cid) => cchip(cid, false)).join("")}${(d.partners || []).filter((pid) => S.partners[pid]).map((pid) => pchip(pid, false)).join("")}</div>${ownerLine(o)}</div>
+            <div class="people" style="margin-top:6px">${(d.consortia || []).map((cid) => cchip(cid, false)).join("")}${(d.partners || []).filter((pid) => S.partners[pid]).map((pid) => pchip(pid, false)).join("")}</div>${ownerLine(o)}${commentsHtml("arr:" + o.id, "Teaming arrangement: " + o.title, true)}</div>
           <div class="arract">${loaded ? `<span class="moved">✓ Loaded</span>` : `<button class="btn" data-arrload="${esc(o.id)}" ${ro()}>Load into Teaming</button>`}</div></div>`; }).join("")}</div></section>`;
   }
   async function loadArrangement(oid) {
@@ -5072,6 +5168,7 @@ Rules:
 - If a sponsor or opportunity limits who can lead (for example small businesses or universities only), make Forge a partner and say who must lead.
 - A partner listed with "partOf" is a center, department or person inside that organization; name it specifically.
 - A partner marked "startup" may be able to lead SBIR/STTR or small-business set-asides; if you rely on that, add "confirm small-business size and eligibility" to gaps. Partners listing "memberOf" already work together in that consortium; "consortia" lists those groups and their lead. When Forge Institute leads a consortium whose members you use, make Forge the lead ("forgeRole": "lead") unless the sponsor's rules require someone else.
+- If an opportunity's agencySite says the posting agency archived it, closed it or doesn't list it, say so in its gaps and point to the newer version when one is named.
 - For a specific opportunity, its noticeText (the NOFO, solicitation or call) and submissionRules are the requirements and outrank its summary. Fit each topic to the topic areas, eligibility, required content, limits and evaluation criteria they state (reviewCriteria and requiredSections help too); quote or closely paraphrase the requirement each topic answers in fundingFit, and give its "vehicle" as the notice's actual submission path and format. If noticeText is null, say in gaps that the full notice wasn't read and the topic must be checked against it.
 - If a funding sponsor lists proposalRequirements, base "vehicle" on its earliest stage (for example its initial submission) and make sure the topic gives enough to fill each required section; put any section the partners can't yet support in gaps.
 - Prefer topics that use more than one partner. Write plainly; no marketing language.
@@ -5131,6 +5228,7 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
         ${x.gaps.length ? `<div class="gaps"><b>Check before committing</b><ul>${x.gaps.map((s) => `<li>${esc(s)}</li>`).join("")}</ul></div>` : ""}
         ${peopleHtml(c, c.concepts.indexOf(x))}
         ${topicActionsHtml(c, c.concepts.indexOf(x))}</div>`).join("")}</div>`).join(""); })()}
+      ${commentsHtml("topics:" + c.id, "Teaming topic ideas: " + ((c.inputs || []).filter((z) => !String(z.key).startsWith("p:")).map((z) => z.name).join(", ") || "topic ideas"), true)}
     </article>`;
   }
   // ---------- topic ideas: ratings and "move forward" ----------
@@ -5626,7 +5724,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     const job = (title, when, what, status, extra = "") => `<section class="panel autojob"><div class="tbar"><h2 style="margin:0">${title}</h2><span class="pill info">${when}</span></div>${what}${status ? `<div class="autostat">${status}</div>` : ""}${extra}</section>`;
     const li = (xs) => `<ol class="autosteps">${xs.map((x) => `<li>${x}</li>`).join("")}</ol>`;
     const scanStatus = `<b>Last run</b> ${esc(t(sc.lastRun))}${sc.manual ? " (requested refresh)" : ""}
-      <span class="note">${[["new", sc.added], ["duplicates linked", sc.duplicatesLinked], ["matched to team records", sc.teamMatches], ["notices read", sc.noticesRead], ["listings re-checked", sc.refreshed], ["changed", sc.changed], ["closed", sc.closed], ["scored", sc.evaluated], ["waiting to be re-scored", sc.reevaluate]].filter(([, v]) => v != null).map(([k, v]) => `${n(v)} ${k}`).join(" · ") || "No counts recorded yet."}</span>
+      <span class="note">${[["new", sc.added], ["duplicates linked", sc.duplicatesLinked], ["matched to team records", sc.teamMatches], ["notices read", sc.noticesRead], ["listings re-checked", sc.refreshed], ["changed", sc.changed], ["closed", sc.closed], ["confirmed with the agency", sc.agencyChecked], ["agency differs", sc.agencyDiffers], ["scored", sc.evaluated], ["waiting to be re-scored", sc.reevaluate]].filter(([, v]) => v != null).map(([k, v]) => `${n(v)} ${k}`).join(" · ") || "No counts recorded yet."}</span>
       ${sc.lastError ? `<span class="note err">Last error: ${esc(short(sc.lastError, 200))}</span>` : ""}
       ${req.status ? `<span class="note">Latest refresh request: ${esc(req.status)}${req.requestedAt ? `, asked ${esc(t(req.requestedAt))}` : ""}</span>` : ""}`;
     return `<div class="head"><div><h1>Schedules and automation</h1><span class="sub">Everything in Forge Grants that runs on its own: when it runs, what it does and what it changes. Times are Central.</span></div><a class="btn-ghost" href="#settings">← Settings</a></div>
@@ -5646,6 +5744,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
             "<b>Read the notice.</b> For new listings (up to 40 a run), downloads the attached NOFO or solicitation, follows the full-announcement link and links in the description up to two pages deep until it finds the notice, and reads the PDF, Word file or page directly. Templates and forms are listed.",
             "<b>Re-check open listings</b> at the source (up to 400 a run): deadline, award amounts, cost sharing, eligibility, description and new attachments. Changes are noted on the listing, and anything material is queued for Claude to score again. Past-deadline listings are marked closed. Up to 15 older listings a run get their notice read for the first time.",
             "<b>Re-screen everything</b> so Forge's role, the automated checks, blockers and funding types follow the latest rules and notice text.",
+            "<b>Confirm with the posting agency.</b> Each Grants.gov listing is checked on the agency's own site. NSF (on nsf.gov) and NIH (in the NIH Guide) listings are checked automatically, up to 150 a run, each again every 7 days or when the listing changes: active, archived and replaced by a newer solicitation, not accepting proposals, or expired. For other agencies Claude searches the agency's own site (official .gov and .mil sites only), up to 15 a run, new listings and best fits first, each again every 14 days. The agency's page, notice and supporting documents are added to the listing; a notice found only there is read and used for scoring; anything the agency says differently from the listing (status, deadline, amounts) is shown on the opportunity's page and noted in its updates.",
             "<b>Score with Claude:</b> up to 15 a run, changed listings first, then new ones, reading the notice text. Facts the notice states that the listing left blank (deadline, amounts, cost share, eligibility) are filled in. 6+ moves a listing from New to Screening.",
             "<b>Check source health</b> for every funding sponsor on the Funding sponsors page.",
             "<b>Publish</b> the refreshed data to this page and record the run in History.",
@@ -5849,7 +5948,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     const f = document.activeElement;
     if (dirty) return route().startsWith("opp-") ? refreshRatings() : undefined;
     if (route() === "pipeline" && f && f.closest && f.closest("#filters, #board")) return refreshBoard();
-    if (f && f.closest && f.closest("#decision, #filters, #hfilters, #sfilters, .form, #kw-form, .picker, .sugg, #topic-form, #pfilters, #tp-q, #ts-q, #t-oq, #quickadd, #cfg-form, #reqform, #staffform, #stfilters, .stsugg, #consform, #addopp, #subpage, #sbfilters, #help-q, #awardsec")) return;
+    if (f && f.closest && f.closest("#decision, #filters, #hfilters, #sfilters, .form, #kw-form, .picker, .sugg, #topic-form, #pfilters, #tp-q, #ts-q, #t-oq, #quickadd, #cfg-form, #reqform, #staffform, #stfilters, .stsugg, #consform, #addopp, #subpage, #sbfilters, #help-q, #awardsec, .cmts")) return;
     // Someone rating in the list or on a detail page: redraw only the ratings so nothing else jumps or resets.
     if (f && f.closest && f.closest("#results, #my-stars")) return refreshRatings();
     render();
@@ -5875,7 +5974,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     if (IA.timer) iaSave();
     if (SB.dirty && SB.id && route() !== "sub-" + encodeURIComponent(SB.id) && S.submissions[SB.id]) saveSubmission(SB.id, true);
     setNav(false);
-    armed.clear(); dirty = false; STE.id = null; STE.edit = null; dOwners.id = null; dPartners.id = null; editing.profile = false; for (const k in flash) delete flash[k];
+    armed.clear(); dirty = false; CM.edit = null; STE.id = null; STE.edit = null; dOwners.id = null; dPartners.id = null; editing.profile = false; for (const k in flash) delete flash[k];
     const toForm = Boolean(editReturn?.redirect);   // opening an edit form on another page is always a step forward
     if (editReturn) { if (toForm) editReturn.redirect = false; else editReturn = null; }
     const h = curHash(), prev = navStack[navStack.length - 2];
@@ -6117,6 +6216,10 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
   app.addEventListener("click", (e) => {
     const t = e.target.closest("button, a"); if (!t) return;
     const ds = t.dataset;
+    if (ds.cmedit) { CM.edit = ds.cmedit; CM.editText = S.comments[ds.cmedit]?.text || ""; render(); requestAnimationFrame(() => document.getElementById("cm-edit")?.focus()); return; }
+    if (ds.cmcancel) { CM.edit = null; return render(); }
+    if (ds.cmsave) return saveCommentEdit(ds.cmsave);
+    if (ds.cmdel) return deleteComment(ds.cmdel);
     if (t.matches("a[data-min],a[data-stage],a[data-agency],a[data-cat],a[data-reset],a[data-mycats],a[data-owner]")) {
       e.preventDefault();
       return go("#opportunities", { ...CLEAR, min: ds.min || "", stage: ds.stage || "", agency: ds.agency || "", cat: ds.mycats ? "@mine" : ds.cat || "", owner: ds.owner || "" });
@@ -6287,7 +6390,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     if (box) box.innerHTML = (draftMembers[k] || []).map((id) => personHtml(id, canWrite)).join("") || `<span class="help">No one yet.</span>`;
   }
   // Remember whether the add-partner panel is open, so a live update doesn't fold it shut.
-  app.addEventListener("toggle", (e) => { if (e.target.id === "pform") pform.open = e.target.open; if (e.target.id === "consdetails") consClosed = !e.target.open; }, true);
+  app.addEventListener("toggle", (e) => { if (e.target.dataset?.cmdet) { if (e.target.open) CM.open.add(e.target.dataset.cmdet); else CM.open.delete(e.target.dataset.cmdet); } if (e.target.id === "pform") pform.open = e.target.open; if (e.target.id === "consdetails") consClosed = !e.target.open; }, true);
   app.addEventListener("keydown", (e) => {
     const sb = e.target.closest?.(".stars button[data-rate]");
     if (sb && !sb.disabled) {   // star ratings: arrows move, 1-5 set, Delete/Backspace/0 clear (DESIGN.md 4.1)
@@ -6299,11 +6402,15 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
       if (/^[1-5]$/.test(e.key)) { e.preventDefault(); rate(id, Number(e.key), true); focusStar(Number(e.key)); return; }
       if (e.key === "0" || e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); rate(id, 0, true); focusStar(1); return; }
     }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.closest?.(".cmadd")) { e.preventDefault(); const f = e.target.closest(".cmadd"); postComment(f.dataset.cmform, f.dataset.cmname); return; }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.id === "cm-edit" && CM.edit) { e.preventDefault(); saveCommentEdit(CM.edit); return; }
+    if (e.key === "Escape" && e.target.id === "cm-edit") { CM.edit = null; render(); return; }
     if (e.key === "Enter" && e.target.id?.startsWith?.("sb-cm-")) { e.preventDefault(); const k = Number(e.target.id.slice(6)); if (SB.id) addComment(SB.id, k); return; }
     if (e.key === "Enter" && e.target.closest?.("#quickadd") && e.target.tagName === "INPUT") { e.preventDefault(); const b = document.querySelector("[data-addkid]"); if (b) addChildInline(b.dataset.addkid, "ck", "kid-toast"); }
   });
   app.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (e.target.dataset.cmform) return postComment(e.target.dataset.cmform, e.target.dataset.cmname);
     if (e.target.id === "qform") go("#opportunities", { ...CLEAR, q: val("dash-q") });
     if (e.target.id === "kw-form") addKeywords();
     if (e.target.id === "iarpa-new-form") return startIarpaDraft(null, val("iarpa-new-title"));
@@ -6381,6 +6488,8 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
   });
   let typing;
   app.addEventListener("input", (e) => {
+    const cmf = e.target.closest?.(".cmadd"); if (cmf) { CM.drafts[cmf.dataset.cmform] = e.target.value; return; }
+    if (e.target.id === "cm-edit") { CM.editText = e.target.value; return; }
     // Searching or sorting inside a form isn't an unsaved change.
     if (e.target.closest("#decision, .form") && !e.target.matches('[id$="search"], [id$="sort"], [id$="-q"], [id$="-fq"], [id$="-pq"], [type="search"], [type="file"], [data-nodirty]')) dirty = true;
     if (e.target.id === "p-summary") { pform.edited.summary = true; pform.summary = e.target.value; }
@@ -6498,6 +6607,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     Object.keys(S.ratings).forEach((uid) => ids.add(uid));
     if (S.profile.main?.updatedBy) ids.add(S.profile.main.updatedBy);
     if (S.settings.scanRequest?.requestedBy) ids.add(S.settings.scanRequest.requestedBy);
+    Object.values(S.comments).forEach((c) => c.by && ids.add(c.by));
     Object.values(S.categories).forEach((c) => (c.members || []).forEach((m) => ids.add(m)));
     Object.values(draftMembers).forEach((l) => l.forEach((m) => ids.add(m)));
     if (me) ids.add(me);

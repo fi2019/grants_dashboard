@@ -220,3 +220,30 @@ dialog.fui-modal .btns { display: flex; flex-wrap: wrap; justify-content: flex-e
 .kbar { display: grid; grid-template-columns: minmax(90px, 38%) 1fr auto; gap: 4px 10px; align-items: center; font-size: 13px }
 .kbar .kt { height: 12px; background: var(--surface-2); border-radius: 0 4px 4px 0; overflow: hidden }
 .kbar .kt i { display: block; height: 100%; background: var(--navy-ink); border-radius: 0 4px 4px 0 }
+
+/* 1.2: publisher confirmation (4.14) and comments (4.15) */
+/* posting-agency check */
+.agcheck { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 8px 12px; border-radius: 6px; font-size: 14px; border: 1px solid transparent }
+.agcheck > span { font-weight: 700; line-height: 1.4 }
+.agcheck ul { margin: 4px 0 0; padding-left: 18px }
+.agcheck.ok { background: var(--good-bg); color: var(--good) } .agcheck.ok a { color: inherit }
+.agcheck.bad { background: var(--bad-bg); color: var(--bad) } .agcheck.bad a { color: inherit; font-weight: 600 }
+.agcheck.warn { background: var(--warn-bg); color: var(--warn) } .agcheck.info { background: var(--info-bg); color: var(--info) }
+.agcheck.idle { background: none; color: var(--muted); padding: 0; font-size: 13px }
+.agcheck .note { color: inherit; opacity: .85 }
+.agb { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px }
+.agb.bad { background: var(--bad-bg); color: var(--bad) } .agb.warn { background: var(--warn-bg); color: var(--warn) }
+/* comments */
+.cmlist { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px }
+.cm { border-left: 3px solid var(--idle-bg); padding: 2px 0 2px 10px }
+.cmhd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px }
+.cmhd img, .cmini { width: 22px; height: 22px; border-radius: 50%; flex: none }
+.cmini { display: inline-grid; place-items: center; background: var(--info-bg); color: var(--info); font-size: 11px; font-weight: 600 }
+.cmact { margin-left: auto; display: flex; gap: 4px }
+.cmtext { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 3px; font-size: 14px }
+.cmadd textarea, .cmedit textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical }
+.cmadd .btns, .cmedit .btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px }
+.cmcompact { margin-top: 8px }
+.cmcompact > summary { cursor: pointer; font-size: 13px; color: var(--muted); width: fit-content }
+.cmcompact[open] > summary { margin-bottom: 8px }
+.cmn { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--info); color: var(--on-navy); font-size: 11px; text-align: center }

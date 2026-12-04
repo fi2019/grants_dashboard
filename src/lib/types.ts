@@ -151,6 +151,8 @@ export interface Opportunity {
   reevaluate?: string | null;
   /** Facts Claude read from the notice documents and filled in where the listing left them blank. */
   noticeFacts?: Record<string, unknown> | null;
+  /** What the posting agency's own site says about this opportunity (see sources/agency.ts). */
+  agencyCheck?: AgencyCheck | null;
 
   /** Forge's own decision tracking. */
   stage: Stage;
@@ -168,13 +170,44 @@ export interface NoticeDoc {
   kind: "pdf" | "docx" | "html" | "text" | "other";
   /** notice = the NOFO or solicitation itself; template/form = application materials; other = anything else. */
   role: "notice" | "template" | "form" | "other";
-  /** How it was found: an attachment on the listing, a link from the listing, or a link on a linked page. */
-  from: "attachment" | "link" | "page";
+  /** How it was found: an attachment on the listing, a link from the listing, a link on a linked page, or the posting agency's own site. */
+  from: "attachment" | "link" | "page" | "agency";
   pages?: number | null;
   /** Characters of text read (0 when not downloaded, e.g. templates). */
   chars: number;
   fetchedAt: string;
   error?: string;
+}
+
+/** The result of looking a listing up on the posting agency's own website. */
+export interface AgencyCheck {
+  checkedAt: string;
+  /** "scan" = checked automatically (NSF, NIH); "claude" = checked by the scan session on the agency's site. */
+  by: "scan" | "claude";
+  /** How it was checked, e.g. "NSF solicitation page", "NIH Guide search", "web search of energy.gov". */
+  method: string;
+  /** The agency's site, e.g. "nsf.gov". */
+  site: string;
+  agencyName: string;
+  /** The agency's own page for this opportunity. */
+  url: string | null;
+  /** active = open on the agency's site; archived = replaced or withdrawn; closed = past its deadline or expired;
+   *  forecast = announced, not yet open; not_found = not on the agency's site; unreachable = the site couldn't be read. */
+  status: "active" | "archived" | "closed" | "forecast" | "not_found" | "unreachable" | "unknown";
+  /** What the agency's page says, in a sentence. */
+  statusText: string;
+  /** When the agency names a newer version that replaces this one. */
+  latestVersion?: { number: string; url: string | null } | null;
+  /** Due dates as the agency states them. */
+  deadlineText?: string | null;
+  /** Where the agency's site differs from the listing (deadline, amounts, eligibility, status). */
+  differences?: string[];
+  /** The notice and supporting documents on the agency's site. */
+  documents?: NoticeDoc[];
+  /** The agency's own short description, when it has one. */
+  summary?: string | null;
+  /** The listing's sourceRevision when checked, to recheck after the listing changes. */
+  sourceRevision?: string | null;
 }
 
 export interface NoticeHints {

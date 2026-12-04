@@ -22,6 +22,15 @@ def is_open(o):
         return o.get("status") != "closed" and (not c or datetime.datetime.fromisoformat(c.replace("Z", "+00:00")) >= now - datetime.timedelta(days=1))
     except ValueError:
         return True
+def agency(c):
+    if not c:
+        return None
+    keep = ("checkedAt", "by", "method", "site", "agencyName", "url", "status", "statusText", "latestVersion", "deadlineText", "differences")
+    r = {k: c.get(k) for k in keep if c.get(k) not in (None, [], "")}
+    r["documents"] = [{k: d.get(k) for k in ("name", "url", "kind", "role")} for d in (c.get("documents") or [])][:8]
+    if c.get("summary"):
+        r["summary"] = c["summary"][:800]
+    return r
 rows = []
 for o in db["opportunities"]:
     sc = o.get("screening") or {}
@@ -42,7 +51,9 @@ for o in db["opportunities"]:
         noticeExcerpt=(o.get("noticeText") or "")[:4000] or None if is_open(o) else None,
         noticeChecked=o.get("noticeCheckedAt"),
         alsoListedAt=[dict(a, pageId=page_id(a["id"], a["source"]) if ":" in a.get("id", "") else None) for a in (o.get("alsoListedAt") or [])],
-        changes=(o.get("changes") or [])[:5], noticeFacts=o.get("noticeFacts"), reevaluate=o.get("reevaluate")))
+        changes=(o.get("changes") or [])[:5], noticeFacts=o.get("noticeFacts"), reevaluate=o.get("reevaluate"),
+        # What the posting agency's own site says (status, its page, documents, differences from the listing).
+        agencyCheck=agency(o.get("agencyCheck"))))
 with open(os.path.join(out, "opportunities.json"), "w") as f:
     f.write("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) for r in rows) + "\n]\n")
 scan = db.get("lastScan") or {}

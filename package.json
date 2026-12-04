@@ -15,7 +15,9 @@
     "mcp": "tsx scripts/mcp-stdio.mts",
     "eval-queue": "tsx scripts/evaluation-queue.mts",
     "apply-evals": "tsx scripts/apply-evaluations.mts",
-    "check-sources": "tsx scripts/check-sources.mts"
+    "check-sources": "tsx scripts/check-sources.mts",
+    "agency-check": "tsx scripts/agency-check.mts",
+    "apply-agency": "tsx scripts/apply-agency.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.5.0",

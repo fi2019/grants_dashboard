@@ -1,6 +1,6 @@
 # Forge UI: design and interaction standard
 
-**Version 1.1 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
+**Version 1.2 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
 
 The kit:
 
@@ -68,6 +68,8 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 | Status messages | `.notice` (`.info`, `.good`, `.bad`); `.job` line under an action for progress and errors |
 | A step waiting for a choice | `.notice` explaining what to do first (4.12); `.notice.good` once chosen, linking onward |
 | Documents on a record | `.doclist` with a `.tag` label per document and a `.note` for type, pages and read status (4.14) |
+| Comments on a record | `.cmts` panel (or `details.cmts.cmcompact` in cards) with `.cmlist` and the `.cmadd` form (4.15) |
+| Publisher confirmation | `.agcheck` line under the title (`.ok` / `.info` / `.bad` / `.warn` / `.idle`) and an `.agb` badge on list rows (4.14) |
 | Requirement coverage | table with `.pill.good` "✓ Covered", `.pill.bad` "✗ Missing", `.pill.info` "→ Outside" (4.13) |
 | Charts | Single-series bars (`.kbars`, or vertical year bars) in brand blue. No dual axes, no pie charts for more than 3 parts. |
 
@@ -166,6 +168,13 @@ For apps that scan sources or import records:
 - **Keep records current.** Re-check stored open records at their source on every run; show **Updates from the source** on the record ("Deadline: Jan 15 → Feb 26"); mark material changes for review again; close records whose deadline has passed.
 - Facts read from documents **fill blanks only** and never overwrite what a person entered.
 - Store a condensed copy of long documents (the opening plus the sections that decide fit and requirements) so stored data stays within size limits.
+- **Confirm with the original publisher.** When a record comes from an aggregator (Grants.gov, SAM.gov, a feed), check it on the publishing organization's own site, using official sources only. Show the result under the record's title: green "✓ Confirmed on <site>", blue for announced but not open, red "⚠ Archived / Not open on <site>" with the replacement linked (to the app's own record when it has one), amber "Not found on <site>", and a muted "Not yet confirmed" before the first check. List each way the publisher differs from the listing, add its documents to the documents list ("from the agency's own site"), and show a small red badge on list rows when the publisher says it is archived or not open. Re-check on a schedule and when the listing changes.
+
+### 4.15 Comments
+- Records people decide on or write together (opportunities, teaming arrangements and topic sets, drafts of any type) get a **Comments** thread: oldest first, each with the author's avatar or initial, name, date and "edited"; the text keeps line breaks.
+- A full-width panel on a record's own page; a collapsed **💬 Comments (n)** inside cards and rows. A count shows on board cards when there are comments.
+- **Post comment** button; Ctrl/⌘+Enter posts. Authors can edit (Esc cancels) and delete their own (two-step delete, 4.5); nobody edits someone else's. Posting and deleting are recorded in History.
+- An unposted comment survives redraws and moving between pages, and the browser warns before closing the tab with one. Typing in a comment never counts as an unsaved form change (4.4).
 
 ## 5. Accessibility and quality bar
 - Text contrast at least 4.5:1 in both themes; status is never color-alone (always text or an icon too).
@@ -185,5 +194,6 @@ For apps that scan sources or import records:
 
 ## Changes
 
+- **1.2 (Dec 2026):** comments on records (4.15); confirming records with the original publisher (4.14); matching components.
 - **1.1 (Dec 2026):** what counts as unsaved and the leave-without-saving popup (4.4); options add instead of replace, feedback on the user's own text (4.8); Schedules and automation page (4.11); step-by-step workflows (4.12); templates built from documents (4.13); records found or imported automatically (4.14); matching components. Confirmed that a comma always adds a tag (4.2), with saved entries kept whole.
 - **1.0 (Nov 2026):** first version.
