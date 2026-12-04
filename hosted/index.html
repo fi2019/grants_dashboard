@@ -7050,7 +7050,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
       movedToGo: dec.filter((h) => to(h, /^go$/i)).length, noGo: dec.filter((h) => to(h, /no-go/i)).length,
       opportunitiesAdded: oppOk ? 0 : [...Object.values(S.manual), ...Object.values(S.proposals)].filter((d) => inR(d.createdAt)).length, teamChanges: hist.length };
     const upcoming = subs.filter((x) => !["submitted", "awarded", "not_awarded", "withdrawn", "declined", "archived"].includes(gateOf(x))).map((x) => ({ x, o: oppOf(x) }))
-      .filter(({ o }) => { const t = o?.closeDate ? Date.parse(o.closeDate) : NaN, from = Math.min(Date.now(), Date.parse(period.end)); return t >= from && t - from < 60 * 86400000; }).map(({ x, o }) => ({ tracking: x.trackNo, title: x.title, deadline: fmtDate(o.closeDate) }));
+      .filter(({ o }) => { const t = o?.closeDate ? Date.parse(o.closeDate) : NaN, from = Math.min(Date.now(), Date.parse(period.end)); return t >= from && t - from < 60 * 86400000; }).map(({ x, o }) => ({ id: x.id, tracking: x.trackNo, title: x.title, deadline: fmtDate(o.closeDate) }));
     // Pipeline: the opportunities in scope (or, unscoped, the ones Forge is actively pursuing), with stage, deadline, team and interest.
     const pipe = OPPS.filter((o) => oppOk ? oppOk.has(o.id) : MSG_ACTIVE.includes(stageOf(o))).slice(0, 40).map((o) => { const t = teamFor(o), d = S.decisions[o.id] || {};
       return { title: o.title, agency: o.agency || "", number: o.number || "", stage: LABEL[stageOf(o)] || stageOf(o), deadline: o.closeDate ? fmtDate(o.closeDate) : o.manual?.closeNote || "",
@@ -7059,7 +7059,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
         submissions: subs.filter((x) => x.oppId === o.id && inScope(x)).map((x) => `${x.trackNo || ""} ${x.title}`.trim()).slice(0, 12) }; });
     const current = allowed ? subs.filter(inScope).slice(0, 60).map((x) => ({ tracking: x.trackNo || "", title: x.title, status: gateLabel(gateOf(x)), opportunity: oppOf(x)?.title || x.oppTitle || "", deadline: oppOf(x)?.closeDate ? fmtDate(oppOf(x).closeDate) : "", submittedOn: x.submittedAt ? subDate(x.submittedAt) : "" })) : null;
     return { period: period.label, scoped: Boolean(allowed), currentSubmissions: current, metrics, worked: touched.filter(inScope).map(describe), submitted: submitted.filter(inScope).map((x) => x.title), pipeline: pipe,
-      upcomingDeadlines: upcoming.filter((u) => !allowed || subs.some((x) => x.trackNo === u.tracking && inScope(x))) };
+      upcomingDeadlines: upcoming.filter((u) => !allowed || allowed.has(u.id)).map(({ id, ...u }) => u) };
   }
   const metricTiles = (m) => `<div class="mtiles">${[["submissionsWorkedOn", "Submissions worked on"], ["submissionsStarted", "Started"], ["submitted", "Submitted"], ["movedToGo", "Moved to Go"], ["noGo", "No-go"], ["awarded", "Awarded"], ["opportunitiesAdded", "Opportunities added"]]
     .map(([k, l]) => `<div><b>${m[k] ?? 0}</b><span>${l}</span></div>`).join("")}</div>`;
