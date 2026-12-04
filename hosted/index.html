@@ -495,7 +495,11 @@ details.stbio[open] summary { display: none }
 .sbguide { display: grid; gap: 4px; margin-top: 10px; font-size: 14px }
 /* Shared top of every submission: team, working area with the notice box, comments */
 .sbwork { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); align-items: start }
-@media (max-width: 900px) { .sbwork { grid-template-columns: 1fr } }
+.sbmain { display: grid; gap: 16px; min-width: 0 } .sbmain > * { margin-top: 0; margin-bottom: 0 }
+/* Narrow screens: one column; the side panels come right after the working area, then the work. */
+@media (max-width: 900px) { .sbwork { grid-template-columns: 1fr } .sbmain { display: contents } .sbmain > #sb-work { order: 0 } .sbwork > .sbside { order: 1 } .sbmain > :not(#sb-work) { order: 2 } }
+/* IARPA slides beside the side panels: editor above the preview when the column is narrow. */
+@media (max-width: 1640px) { .sbmain .ia-row { grid-template-columns: 1fr } }
 .sbfields { display: grid; gap: 12px 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)) }
 .sbfields > label, .sbfields > .hdf { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0 }
 .sbfields .wide { grid-column: 1 / -1 }
@@ -4191,7 +4195,7 @@ Opportunity: ${JSON.stringify(o ? { title: o.title, agency: o.agency, descriptio
   function viewIarpaDraft(id) {
     const x = S.submissions[id], o = oppOf(x), deck = iaDeck(id);
     setTimeout(iaCheckFit, 0);
-    return `${subHeadHtml(id)}
+    return subHeadHtml(id, `
       ${iaEarlierHtml(x)}
       ${iaFeedbackHtml(x, deck)}
       <section class="panel ia-intro"><p class="help">The five-slide package IARPA requires with every Marketplace video (Appendix C format). Edit on the left; each slide on the right shows how it will look. Changes save for the team as you type.</p><div class="job${IA.err ? " err" : ""}" id="ia-status" role="status">${esc(IA.status)}</div></section>
@@ -4200,7 +4204,7 @@ Opportunity: ${JSON.stringify(o ? { title: o.title, agency: o.agency, descriptio
         ${iaFormHtml(deck)}</div>
       <section class="panel" id="ia-check"><div id="ia-checkbody">${iaCheckHtml(x, deck)}</div></section>
       <section class="panel" id="ia-review">${iaReviewHtml(x, deck)}</section>
-      <div class="btns">${armed.has("sub:" + id) ? `<button class="btn-danger" data-iaremove="${esc(id)}">Confirm delete submission</button><button class="btn-ghost" data-disarm="sub:${esc(id)}">Cancel</button>` : `<button class="btn-ghost" data-arm="sub:${esc(id)}" ${ro()}>Delete submission</button>`}</div>`;
+      <div class="btns">${armed.has("sub:" + id) ? `<button class="btn-danger" data-iaremove="${esc(id)}">Confirm delete submission</button><button class="btn-ghost" data-disarm="sub:${esc(id)}">Cancel</button>` : `<button class="btn-ghost" data-arm="sub:${esc(id)}" ${ro()}>Delete submission</button>`}</div>`);
   }
   // Submissions moved over from the old "IARPA Marketplace deck" type keep their slide text here until it's in the slides.
   const iaEarlier = (x) => (x?.sections || []).filter((z) => String(z.text || "").trim());
@@ -4535,7 +4539,9 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
       hdStatus(""); render();
     } catch (err) { hdStatus(errMsg(err), true); }
   }
-  function subHeadHtml(id) {
+  // The submission page: team across the top, then two columns. Left: the working area and the work itself (main);
+  // right: downloads, versions, sign-off and the other side panels. So the work starts right under the working area.
+  function subHeadHtml(id, main = "") {
     const x = S.submissions[id], o = oppOf(x);
     if (HD.id !== id) Object.assign(HD, { id, q: "", oq: "", sq: "", draft: {}, status: "", err: false, oppPick: false, srcPick: false, person: false });
     setTimeout(backfillTrack, 0);
@@ -4588,7 +4594,7 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
       : `<div class="picker"><input id="hd-oq" placeholder="${x.oppId && !o ? "The linked opportunity is no longer listed. Search to link another…" : "Search opportunities by title, number or agency…"}" value="${esc(HD.oq)}" autocomplete="off" aria-label="Link an opportunity" ${ro()}>${ores.length ? `<ul>${ores.map((z) => `<li><button type="button" data-hdopp="${esc(z.id)}" ${ro()}>${esc(short(z.title, 90))}${z.number ? ` <span class="note mono">${esc(z.number)}</span>` : ""}</button></li>`).join("")}</ul>` : ""}</div>${HD.oppPick ? `<button class="btn-ghost btn-sm" data-hdopppick="0">Cancel</button>` : ""}`;
     const srcField = src && !HD.srcPick ? `<div class="hdlink"><a href="#sources" data-hdsrcgo="${esc(x.sourceId)}">${esc(src.name)}</a>${(src.strategicPlans || []).length ? ` <span title="Strategic plan on file">📑</span>` : ""}<span class="btns"><button class="btn-ghost btn-sm" data-hdsrcpick="1" ${ro()}>Change</button><button class="btn-ghost btn-sm" data-hdsrc="" ${ro()}>Clear</button></span></div>`
       : `<div class="picker"><input id="hd-sq" placeholder="Search funding sponsors…" value="${esc(HD.sq)}" autocomplete="off" aria-label="Funding sponsor" ${ro()}>${sres.length ? `<ul>${sres.map((s) => `<li><button type="button" data-hdsrc="${esc(s.id)}" ${ro()}>${esc(s.name)}${s.parentAgency ? ` <span class="note">${esc(s.parentAgency)}</span>` : ""}</button></li>`).join("")}</ul>` : ""}</div>${!src && o && defaultSponsor(o) ? `<button class="btn-ghost btn-sm" data-hdsrc="${esc(defaultSponsor(o))}" ${ro()}>Use ${esc(S.sources[defaultSponsor(o)]?.name || "")}</button>` : ""}${HD.srcPick ? `<button class="btn-ghost btn-sm" data-hdsrcpick="0">Cancel</button>` : ""}`;
-    const workHtml = `<div class="sbwork"><section class="panel" id="sb-work"><div class="tbar"><h2 style="margin:0">Working area</h2><span class="sbtrack mono" title="Internal tracking number">${esc(x.trackNo || "Numbering…")}${esc(vTag(x, id))}</span></div>
+    const workHtml = `<div class="sbwork"><div class="sbmain"><section class="panel" id="sb-work"><div class="tbar"><h2 style="margin:0">Working area</h2><span class="sbtrack mono" title="Internal tracking number">${esc(x.trackNo || "Numbering…")}${esc(vTag(x, id))}</span></div>
         <div class="sbfields">
           <label class="wide">Submission name<input id="hd-title" value="${esc(v("title"))}" maxlength="200" ${ro()}></label>
           <label>Status (pipeline gate)<select id="hd-gate" ${ro()}>${GATES.map((g) => `<option value="${g}" ${gate === g ? "selected" : ""}>${gateLabel(g)}</option>`).join("")}</select></label>
@@ -4605,6 +4611,7 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
         ${gate !== "archived" && o && !perSub(o) ? `<p class="help">Status is the opportunity's pipeline stage; changing it here moves the opportunity on the Pipeline too.</p>` : o && perSub(o) ? `<p class="help">${esc(short(o.title, 80))} takes many submissions, so each one keeps its own status.</p>` : ""}
         <div class="job${HD.err ? " err" : ""}" id="hd-status" role="status">${esc(HD.status)}</div>
         ${subImportHtml(id)}</section>
+      ${main}</div>
       <div class="sbside">${subActionsHtml(id)}${versionsHtml(id)}${signoffHtml(id)}${todoPanelHtml("#sub-" + id, `Submission: ${x.trackNo ? x.trackNo + " " : ""}${short(x.title, 70)}`)}${interestHtml("sub", id)}${subDocsHtml(id)}${subPicsHtml(id)}${noticeBoxHtml(x, o, src)}<div data-html2canvas-ignore>${commentsHtml("sub:" + id, x.title)}</div></div></div>`;
     const back = `<div><a href="#submissions">← Submissions</a>${o ? ` · <a href="#opp-${esc(o.id)}">Opportunity</a>` : ""}${x.resubmissionOf && S.submissions[x.resubmissionOf] ? ` · ${x.versionOf ? `new version of v${verNo(S.submissions[x.resubmissionOf])}:` : "resubmission of"} <a href="${subLink(x.resubmissionOf)}">${esc(S.submissions[x.resubmissionOf].title)}</a>` : ""}</div>`;
     return `${back}<div class="head"><div><h1>${esc(x.title)}</h1><span class="sub">${esc(subKindName(x))} · ${esc(x.trackNo || "")}${esc(vTag(x, id))}${x.submittedAt ? ` · <b>submitted ${subDate(x.submittedAt)}</b>` : ""} · started ${fmtDate(x.createdAt)}${x.createdBy ? ` by ${esc(names[x.createdBy] || "a teammate")}` : ""}${x.updatedAt ? ` · last saved ${fmtDate(x.updatedAt)}` : ""}</span></div>${gatePill(gate)}</div>
@@ -5385,7 +5392,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
           <div class="btns"><button class="btn" data-sbaccept="${i}" ${ro()}>Use this version</button><button class="btn-ghost" data-sbreject="${i}">Keep mine</button></div></div>` : ""}
         ${feedbackBox(x, s, i)}${redTeamBox(s, i)}</div>`; };
     const rv = x.review;
-    return `${subHeadHtml(id)}
+    return subHeadHtml(id, `
       <div id="subpage" class="sbpage">
         <section class="panel" id="sb-concepts"><div class="tbar"><h2 style="margin:0">Concepts</h2><span class="btns"><button class="btn" data-sbsave="1" ${ro()}>${SB.dirty ? "Save changes" : "Saved"}</button></span></div>
           <div class="job${SB.err ? " err" : ""}" id="sb-status" role="status">${esc(SB.status)}</div>
@@ -5432,7 +5439,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
           ${rv.confirm.length ? `<div><span class="stlbl">For the team to confirm</span><ul>${rv.confirm.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}
         </section>` : ""}
         <div class="btns">${armed.has("sub:" + id) ? `<button class="btn-danger" data-sbremove="1">Confirm delete submission</button><button class="btn-ghost" data-disarm="sub:${esc(id)}">Cancel</button>` : `<button class="btn-ghost" data-arm="sub:${esc(id)}" ${ro()}>Delete submission</button>`}</div>
-      </div>`;
+      </div>`);
   }
   // Events for the submission page.
   function subClick(t, ds) {
