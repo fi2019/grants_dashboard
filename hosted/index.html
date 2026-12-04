@@ -37,7 +37,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--
 a { color: var(--link); text-decoration: none } a:hover { text-decoration: underline }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.25; font-family: var(--display); font-weight: 700 }
-.wrap { max-width: 1200px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+.wrap { max-width: none; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
 .mono, .num { font-family: var(--mono); font-variant-numeric: tabular-nums }
 
 /* Layout: navy sidebar on the left (icons + labels, collapsible), content column on the right. */
@@ -214,7 +214,7 @@ button:disabled { opacity: .5; cursor: not-allowed }
 .score.big { font-size: 22px; padding: 4px 12px }
 .dl { font: 12px var(--mono); white-space: nowrap } .dl.urgent { color: var(--bad) } .dl.soon { color: var(--warn) } .dl.ok { color: var(--good) } .dl.none { color: var(--muted) } .dl.flag { color: var(--warn) }
 .pill { display: inline-block; font-size: 12px; border-radius: 999px; padding: 1px 9px; white-space: nowrap; background: var(--idle-bg); color: var(--muted) }
-.pill.screening { background: var(--info-bg); color: var(--info) } .pill.internal_review { background: var(--warn-bg); color: var(--warn) }
+.pill.screening, .pill.scanning { background: var(--info-bg); color: var(--info) } .pill.internal_review { background: var(--warn-bg); color: var(--warn) }
 .pill.go, .pill.drafting, .pill.awarded { background: var(--good-bg); color: var(--good) } .pill.submitted { background: var(--info-bg); color: var(--info) }
 .tag { display: inline-block; font: 500 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; background: var(--navy-ink); color: var(--surface) }
 .dots { display: flex; gap: 4px } .dot { width: 10px; height: 10px; border-radius: 50% } .dot.pass { background: var(--good) } .dot.fail { background: var(--bad) } .dot.unknown { background: var(--line) }
@@ -1098,6 +1098,16 @@ th .dtsort.on .dtarrow { opacity: 1 }
 .sbdocs h3 { margin: 0 0 4px } .sdlist { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px }
 .sdlist li { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px }
 .sdlist li > div { display: grid; gap: 2px; min-width: 0 } .sdlist b { overflow-wrap: anywhere; font-size: 13px }
+.intlist { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; gap: 6px }
+.intlist li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 10px; font-size: 13px }
+.intseg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden }
+.intseg button { font-size: 12px; padding: 2px 8px; border: 0; background: transparent; color: var(--muted); cursor: pointer }
+.intseg button + button { border-left: 1px solid var(--line) }
+.intseg button.on.interested { background: var(--good-bg); color: var(--good); font-weight: 600 }
+.intseg button.on.pass { background: var(--bad-bg, var(--idle-bg)); color: var(--bad); font-weight: 600 }
+.intseg button.on.unk { background: var(--idle-bg); color: var(--fg) }
+.intsum .y { color: var(--good) } .intsum .n { color: var(--bad) }
+.intpanel select { max-width: 100%; font-size: 13px }
 .sdnote { font-size: 12px; padding: 2px 6px; min-width: 0; max-width: 100% }
 .sbimport > summary { cursor: pointer } .sbimport .btns { margin-top: 8px; align-items: center }
 .mcemails { display: grid; gap: 8px; margin: 6px 0 }
@@ -1140,9 +1150,9 @@ input.mcemail { width: 100%; min-width: 180px }
 
 <script>
 (() => {
-  const STAGES = ["new","screening","internal_review","go","drafting","submitted","awarded","not_awarded","declined"];
-  const LABEL = { new:"New", screening:"Screening", internal_review:"Internal review", go:"Go", drafting:"Drafting", submitted:"Submitted", awarded:"Awarded", not_awarded:"Not awarded", declined:"No-go" };
-  const OPEN = ["new","screening","internal_review","go","drafting"];
+  const STAGES = ["new","screening","scanning","internal_review","go","drafting","submitted","awarded","not_awarded","withdrawn","declined"];
+  const LABEL = { new:"New", screening:"Screening", scanning:"Scanning for researchers", internal_review:"Internal review", go:"Go", drafting:"Drafting", submitted:"Submitted", awarded:"Awarded", not_awarded:"Not awarded", withdrawn:"Withdrawn", declined:"No-go" };
+  const OPEN = ["new","screening","scanning","internal_review","go","drafting"];
   const DAY = 86400000;
   const PARTNER_TYPES = ["Federal lab", "University", "Researcher", "Program area", "Industry", "Utility", "Nonprofit", "State agency", "Center or institute", "Department or college", "Lab or facility", "Program", "Faculty or researcher", "Person", "Other"];
   const SOURCE_TYPES = ["Website", "Database", "API", "RSS feed", "Email list"];
@@ -1514,7 +1524,7 @@ input.mcemail { width: 100%; min-width: 180px }
     // The dashboard always covers everything (the category focus and "Your categories" were removed).
     const open = OPPS.filter(isOpen);
     const within = (iso, n) => { const d = daysUntil(iso); return d !== null && d >= 0 && d <= n; };
-    const internal = open.filter((o) => ["screening","internal_review","go","drafting"].includes(stageOf(o)) && within(internalOf(o), 14)).sort((a, b) => Date.parse(internalOf(a)) - Date.parse(internalOf(b)));
+    const internal = open.filter((o) => ["screening","scanning","internal_review","go","drafting"].includes(stageOf(o)) && within(internalOf(o), 14)).sort((a, b) => Date.parse(internalOf(a)) - Date.parse(internalOf(b)));
     const deadlines = open.filter((o) => within(o.closeDate, 30) && (isHigh(o) || ["internal_review","go","drafting"].includes(stageOf(o)))).sort((a, b) => Date.parse(a.closeDate) - Date.parse(b.closeDate));
     const high = open.filter(isHigh).sort(byFit);
     const counts = Object.fromEntries(STAGES.map((s) => [s, 0])); OPPS.forEach((o) => counts[stageOf(o)]++);
@@ -1613,7 +1623,7 @@ input.mcemail { width: 100%; min-width: 180px }
     const st = (o) => stageOf(o), won = OPPS.filter((o) => st(o) === "awarded"), lost = OPPS.filter((o) => st(o) === "not_awarded");
     const decided = won.length + lost.length, rate = decided ? Math.round((won.length / decided) * 100) : null;
     const pending = OPPS.filter((o) => st(o) === "submitted"), pendAmt = pending.reduce((t, o) => t + (o.awardCeiling || 0), 0);
-    const working = OPPS.filter((o) => ["go", "drafting"].includes(st(o))), review = OPPS.filter((o) => ["screening", "internal_review"].includes(st(o)));
+    const working = OPPS.filter((o) => ["go", "drafting"].includes(st(o))), review = OPPS.filter((o) => ["screening", "scanning", "internal_review"].includes(st(o)));
     const pt = new Map();
     OPPS.forEach((o) => { const s2 = st(o); if (!["awarded", "not_awarded", "submitted", "go", "drafting"].includes(s2)) return;
       (S.decisions[o.id]?.partners || []).filter((pid) => S.partners[pid]).forEach((pid) => { const r = pt.get(pid) || { pid, won: 0, lost: 0, pending: 0, working: 0 };
@@ -1637,7 +1647,7 @@ input.mcemail { width: 100%; min-width: 180px }
     const sum = (xs) => xs.reduce((t, o) => t + (o.awardCeiling || 0), 0);
     const missing = (xs) => xs.filter((o) => !o.awardCeiling).length;
     const pursuing = base.filter((o) => ["go","drafting","submitted"].includes(stageOf(o)) && (stageOf(o) === "submitted" || (daysUntil(o.closeDate) ?? 0) >= 0));
-    const review = open.filter((o) => ["screening","internal_review"].includes(stageOf(o)));
+    const review = open.filter((o) => ["screening","scanning","internal_review"].includes(stageOf(o)));
     const high = open.filter(isHigh);
     const cell = (k, xs, sub, lead) => `<div><div class="k">${k}</div><div class="v ${lead ? "lead" : ""}">${money(sum(xs))}</div><div class="s">${xs.length} ${xs.length === 1 ? "opportunity" : "opportunities"}${missing(xs) ? ` · ${missing(xs)} with no ceiling listed` : ""}${sub ? ` · ${sub}` : ""}</div></div>`;
     return `<section class="panel"><h2>Potential revenue to Forge</h2>
@@ -1670,7 +1680,7 @@ input.mcemail { width: 100%; min-width: 180px }
       if (ui.tc === "hide" && o.source === "teaming") return false;
       if (ui.tc === "only" && o.source !== "teaming") return false;
       if (ui.src && srcOf(o) !== ui.src) return false;
-      if (ui.owner) { const ow = ownersOf(o); if (ui.owner === "@me" ? !ow.includes(me) : ui.owner === "@none" ? ow.length > 0 : ui.owner === "@nonepipe" ? ow.length > 0 || !["screening", "internal_review", "go", "drafting"].includes(stageOf(o)) : !ow.includes(ui.owner)) return false; }
+      if (ui.owner) { const ow = ownersOf(o); if (ui.owner === "@me" ? !ow.includes(me) : ui.owner === "@none" ? ow.length > 0 : ui.owner === "@nonepipe" ? ow.length > 0 || !["screening", "scanning", "internal_review", "go", "drafting"].includes(stageOf(o)) : !ow.includes(ui.owner)) return false; }
       if (ui.role && !(roleOf(o) === ui.role || (roleOf(o) === "either" && (ui.role === "lead" || ui.role === "partner")))) return false;
       if (stars) {
         const r = ui.starBasis === "team" ? (teamAvg(o)?.avg || 0) : myRating(o);
@@ -1982,6 +1992,7 @@ ${String(text).slice(0, SEND_CHARS)}
             <p class="note" style="margin:0">Evaluated ${fmtDate(ev.evaluatedAt)} · ${esc(ev.model)}. AI-generated; verify before relying on it.</p>`
           : o.source === "teaming" ? "" : `<p class="panel empty">Not yet evaluated by Claude. The score shown is a keyword pre-score.</p>`}
           ${oppPlansHtml(o)}
+          ${interestHtml("opp", o.id)}
           ${commentsHtml("opp:" + o.id, o.title)}
           ${(() => { const hs = Object.values(S.history).filter((h) => (h.kind === "decision" || h.kind === "rating") && h.targetId === o.id).sort((a, b) => String(b.at).localeCompare(String(a.at)));
             return hs.length ? `<section class="panel"><h2>Change history</h2><ul class="hist">${hs.map((h) => entryHtml(h, false)).join("")}</ul></section>` : ""; })()}
@@ -2052,7 +2063,7 @@ ${String(text).slice(0, SEND_CHARS)}
   // Assignments: how many open opportunities each team member owns. `pool` is the open opportunities counted;
   // on the Opportunities page the chips filter the list, on the Dashboard they open it filtered to that person.
   function workloadHtml(pool, onDash) {
-    const per = {}, ACTIVE = ["screening", "internal_review", "go", "drafting"];
+    const per = {}, ACTIVE = ["screening", "scanning", "internal_review", "go", "drafting"];
     pool.forEach((o) => ownersOf(o).forEach((id) => { (per[id] ||= { n: 0, st: {} }).n++; per[id].st[stageOf(o)] = (per[id].st[stageOf(o)] || 0) + 1; }));
     const unPipe = pool.filter((o) => !ownersOf(o).length && ACTIVE.includes(stageOf(o))).length;
     const ids = Object.keys(per).sort((a, b) => per[b].n - per[a].n || (names[a] || "").localeCompare(names[b] || ""));
@@ -2070,11 +2081,11 @@ ${String(text).slice(0, SEND_CHARS)}
   }
 
   // ---------- pipeline / federal / report (unchanged logic, new deadline display) ----------
-  const BOARD_COLS = ["screening", "internal_review", "go", "drafting", "submitted", "awarded", "not_awarded"];
+  const BOARD_COLS = ["screening", "scanning", "internal_review", "go", "drafting", "submitted", "awarded", "not_awarded"];
   // Stages shown on the Pipeline (board columns or list groups). Default: the working pipeline, without New and No-go.
   const visCols = () => Array.isArray(ui.pstages) ? STAGES.filter((st) => ui.pstages.includes(st)) : BOARD_COLS;
-  const KEEP_PAST = ["submitted", "awarded", "not_awarded", "declined"];   // stages that keep cards after the deadline passes
-  const STAGE_PRESETS = [["all", "All stages", STAGES], ["default", "Pipeline (default)", BOARD_COLS], ["active", "In progress", ["screening", "internal_review", "go", "drafting"]], ["outcomes", "Outcomes", ["submitted", "awarded", "not_awarded", "declined"]]];
+  const KEEP_PAST = ["submitted", "awarded", "not_awarded", "withdrawn", "declined"];   // stages that keep cards after the deadline passes
+  const STAGE_PRESETS = [["all", "All stages", STAGES], ["default", "Pipeline (default)", BOARD_COLS], ["active", "In progress", ["screening", "scanning", "internal_review", "go", "drafting"]], ["outcomes", "Outcomes", ["submitted", "awarded", "not_awarded", "withdrawn", "declined"]]];
   let stageMenuOpen = false;
   function stagePickHtml() {
     const vis = visCols();
@@ -2118,8 +2129,8 @@ ${String(text).slice(0, SEND_CHARS)}
     if (g === "submitted" && !myPerm("approve")) { const sub = document.querySelector(".head .sub"); if (sub) sub.textContent = "Moving a submission to Submitted needs Approve permission."; return refreshBoard(); }
     const from = gateOf(x), o = oppOf(x);
     try {
-      if (o && g !== "archived") await moveCard(o.id, g);
-      const patch = await stamp({ gate: g, status: STATUS_FROM_GATE[g] });
+      if (o && !perSub(o) && g !== "archived") await moveCard(o.id, g);
+      const patch = await stamp({ gate: g, status: STATUS_FROM_GATE[g], ...(g === "submitted" && !x.submittedAt ? { submittedAt: new Date().toISOString().slice(0, 10) } : {}) });
       await db.doc("submissions/" + id).update(patch); S.submissions[id] = { ...S.submissions[id], ...patch };
       logChange({ kind: "submission", action: "updated", targetId: x.oppId || null, targetName: x.title, changes: [{ field: "status", label: "Status", from: gateLabel(from), to: gateLabel(g) }] });
       refreshBoard();
@@ -4327,9 +4338,13 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
   const SUB_PRIORITY = { high: "High", medium: "Medium", low: "Low" };
   const GATES = [...STAGES, "archived"];
   const GATE_FROM_STATUS = { concept: "screening", drafting: "drafting", review: "drafting", final: "drafting", submitted: "submitted", archived: "archived" };
-  const STATUS_FROM_GATE = { new: "concept", screening: "concept", internal_review: "concept", go: "concept", drafting: "drafting", submitted: "submitted", awarded: "submitted", not_awarded: "submitted", declined: "final", archived: "archived" };
+  const STATUS_FROM_GATE = { new: "concept", screening: "concept", scanning: "concept", internal_review: "concept", go: "concept", drafting: "drafting", submitted: "submitted", awarded: "submitted", not_awarded: "submitted", withdrawn: "final", declined: "final", archived: "archived" };
   // A submission linked to an opportunity shares its pipeline stage; Archived only hides the submission.
-  const gateOf = (x) => { if (!x) return "screening"; if (x.gate === "archived" || (!x.gate && x.status === "archived")) return "archived"; const o = oppOf(x); return o ? stageOf(o) : x.gate || GATE_FROM_STATUS[x.status] || "screening"; };
+  // An umbrella opportunity (one call with many submissions, like the IARPA Solutions Marketplace) lets each submission keep its own status.
+  const perSub = (o) => Boolean(o?.manual?.perSubmission);
+  const gateOf = (x) => { if (!x) return "screening"; if (x.gate === "archived" || (!x.gate && x.status === "archived")) return "archived"; const o = oppOf(x); return o && !perSub(o) ? stageOf(o) : x.gate || GATE_FROM_STATUS[x.status] || "screening"; };
+  const SUBMITTED_GATES = ["submitted", "awarded", "not_awarded"];
+  const subDate = (s) => s ? fmtDate(String(s).length === 10 ? s + "T12:00:00" : s) : "";
   const gateLabel = (g) => g === "archived" ? "Archived" : LABEL[g] || g;
   const gatePill = (g) => g === "archived" ? `<span class="pill">Archived</span>` : pill(g);
   const subKindName = (x) => x?.kind === "iarpa" ? "IARPA Marketplace" : subTypeOf(x) ? `Submission work · ${subTypeOf(x).name}` : "Submission work";
@@ -4443,6 +4458,7 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
         <div class="sbfields">
           <label class="wide">Submission name<input id="hd-title" value="${esc(v("title"))}" maxlength="200" ${ro()}></label>
           <label>Status (pipeline gate)<select id="hd-gate" ${ro()}>${GATES.map((g) => `<option value="${g}" ${gate === g ? "selected" : ""}>${gateLabel(g)}</option>`).join("")}</select></label>
+          ${SUBMITTED_GATES.includes(gate) || x.submittedAt ? `<label>Submitted on<input type="date" id="hd-subdate" value="${esc(String(x.submittedAt || "").slice(0, 10))}" ${ro()}></label>` : ""}
           <label>Priority<select id="hd-prio" ${ro()}>${Object.entries(SUB_PRIORITY).map(([k, l]) => `<option value="${k}" ${(x.priority || "medium") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
           <label>Forge lead<select id="hd-lead" ${ro()}><option value="">Not set</option>${sorted(S.staff).map((s) => `<option value="${esc(s.id)}" ${x.leadId === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
           ${Object.keys(S.personas).length ? `${pvSelect("hd-persona", "persona", x.personaId, "Persona")}${pvSelect("hd-voice", "voice", x.voiceId, "Voice")}` : ""}
@@ -4452,11 +4468,11 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
           <div class="wide hdf"><span class="hdlbl">Funding sponsor</span>${srcField}</div>
           <label class="wide">Google Drive folder<span class="hdrive"><input id="hd-drive" type="url" value="${esc(v("driveUrl"))}" maxlength="500" placeholder="https://drive.google.com/drive/folders/…" ${ro()}>${drive ? `<a class="btn-ghost" href="${esc(drive)}" target="_blank" rel="noopener">Open in Google Drive ↗</a>` : ""}</span></label>
         </div>
-        ${gate !== "archived" && o ? `<p class="help">Status is the opportunity's pipeline stage; changing it here moves the opportunity on the Pipeline too.</p>` : ""}
+        ${gate !== "archived" && o && !perSub(o) ? `<p class="help">Status is the opportunity's pipeline stage; changing it here moves the opportunity on the Pipeline too.</p>` : o && perSub(o) ? `<p class="help">${esc(short(o.title, 80))} takes many submissions, so each one keeps its own status.</p>` : ""}
         <div class="job${HD.err ? " err" : ""}" id="hd-status" role="status">${esc(HD.status)}</div></section>
-      <div class="sbside">${subActionsHtml(id)}${signoffHtml(id)}${subDocsHtml(id)}${noticeBoxHtml(x, o, src)}<div data-html2canvas-ignore>${commentsHtml("sub:" + id, x.title)}</div></div></div>`;
+      <div class="sbside">${subActionsHtml(id)}${signoffHtml(id)}${interestHtml("sub", id)}${subDocsHtml(id)}${noticeBoxHtml(x, o, src)}<div data-html2canvas-ignore>${commentsHtml("sub:" + id, x.title)}</div></div></div>`;
     const back = `<div><a href="#submissions">← Submissions</a>${o ? ` · <a href="#opp-${esc(o.id)}">Opportunity</a>` : ""}${x.resubmissionOf && S.submissions[x.resubmissionOf] ? ` · resubmission of <a href="${subLink(x.resubmissionOf)}">${esc(S.submissions[x.resubmissionOf].title)}</a>` : ""}</div>`;
-    return `${back}<div class="head"><div><h1>${esc(x.title)}</h1><span class="sub">${esc(subKindName(x))} · ${esc(x.trackNo || "")} · started ${fmtDate(x.createdAt)}${x.createdBy ? ` by ${esc(names[x.createdBy] || "a teammate")}` : ""}${x.updatedAt ? ` · last saved ${fmtDate(x.updatedAt)}` : ""}</span></div>${gatePill(gate)}</div>
+    return `${back}<div class="head"><div><h1>${esc(x.title)}</h1><span class="sub">${esc(subKindName(x))} · ${esc(x.trackNo || "")}${x.submittedAt ? ` · <b>submitted ${subDate(x.submittedAt)}</b>` : ""} · started ${fmtDate(x.createdAt)}${x.createdBy ? ` by ${esc(names[x.createdBy] || "a teammate")}` : ""}${x.updatedAt ? ` · last saved ${fmtDate(x.updatedAt)}` : ""}</span></div>${gatePill(gate)}</div>
       ${teamHtml}${workHtml}`;
   }
   // ---------- PDF downloads (right column, above the notice) ----------
@@ -4564,7 +4580,9 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
       <div class="btns">${b("draft", "PDF", "Download the draft submission as PDF", "btn")}${deck ? b("pptx", "PowerPoint", "Download the draft submission as PowerPoint") : b("docx", "Word", "Download the draft submission as Word")}</div>
       <span class="hdlbl">Workspace</span>
       <div class="btns">${b("work", "PDF", "Download the workspace as PDF")}${b("wdocx", "Word", "Download the workspace as Word")}</div>
-      <p class="note">${x?.kind === "iarpa" ? "IARPA Marketplace is a deck: the draft is the five slides (PDF as they look; PowerPoint as editable text), then the form." : deck ? `${esc(subTypeOf(x)?.name || "This type")} is a deck, so the draft downloads as PowerPoint, one slide per part.` : "This type is a narrative, so the draft downloads as Word."} The workspace is this whole page without comments.</p></section>`; };
+      <p class="note">${x?.kind === "iarpa" ? "IARPA Marketplace is a deck: the draft is the five slides (PDF as they look; PowerPoint as editable text), then the form." : deck ? `${esc(subTypeOf(x)?.name || "This type")} is a deck, so the draft downloads as PowerPoint, one slide per part.` : "This type is a narrative, so the draft downloads as Word."} The workspace is this whole page without comments.</p>
+      <span class="hdlbl">Copy</span><div class="btns"><button class="btn-ghost" data-subdup="${esc(id)}" ${ro()}>Duplicate submission</button></div>
+      <p class="note">Starts a new submission from this one (next tracking number). Then you can close this one, for example as Withdrawn.</p></section>`; };
   // Right of the working area: the notice number and key facts from the linked opportunity.
   function noticeBoxHtml(x, o, src) {
     if (!o) return `<aside class="panel sbnotice"><h3>Notice</h3><p class="note">${x.oppId ? "The linked opportunity is no longer listed." : "Link an opportunity to bring in its notice (NOFO) number, deadline and listing."}</p><dl><dt>Tracking number</dt><dd class="mono">${esc(x.trackNo || "")}</dd></dl></aside>`;
@@ -4597,8 +4615,8 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
   async function hdGate(id, g) {
     const x = S.submissions[id], o = oppOf(x), from = gateOf(x); if (!x || !GATES.includes(g) || g === from) return;
     if (g === "submitted" && !myPerm("approve")) { hdStatus("Moving a submission to Submitted needs Approve permission.", true); return render(); }
-    if (o && g !== "archived") await moveCard(o.id, g);
-    await hdSave(id, { gate: g, status: STATUS_FROM_GATE[g] }, [{ field: "status", label: "Status", from: gateLabel(from), to: gateLabel(g) }]);
+    if (o && !perSub(o) && g !== "archived") await moveCard(o.id, g);
+    await hdSave(id, { gate: g, status: STATUS_FROM_GATE[g], ...(g === "submitted" && !x.submittedAt ? { submittedAt: new Date().toISOString().slice(0, 10) } : {}) }, [{ field: "status", label: "Status", from: gateLabel(from), to: gateLabel(g) }]);
   }
   async function hdLinkOpp(id, oppId) {
     const x = S.submissions[id], o = oppId ? OPPS.find((z) => z.id === oppId) : null; if (!x) return;
@@ -4645,6 +4663,7 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
     if (t.id === "hd-summary") { const v = t.value.trim().slice(0, 1000); if (v !== (x.summary || "")) hdSave(id, { summary: v }, [{ field: "summary", label: "Short description", to: v }]); return true; }
     if (t.id === "hd-drive") { const v = t.value.trim().slice(0, 500); if (v && !safeUrl(v)) { hdStatus("The Google Drive link should start with https://", true); return true; } if (v !== (x.driveUrl || "")) hdSave(id, { driveUrl: v }, [{ field: "drive", label: "Google Drive folder", to: v || null }]); return true; }
     if (t.id === "hd-gate") { hdGate(id, t.value); return true; }
+    if (t.id === "hd-subdate") { const v = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : null; hdSave(id, { submittedAt: v }, [{ field: "submittedAt", label: "Submitted on", from: x.submittedAt || null, to: v }]); return true; }
     if (t.id === "hd-prio") { hdSave(id, { priority: t.value }, [{ field: "priority", label: "Priority", from: SUB_PRIORITY[x.priority || "medium"], to: SUB_PRIORITY[t.value] }]); return true; }
     if (t.id === "hd-lead") { hdSave(id, { leadId: t.value || null }, [{ field: "lead", label: "Forge lead", from: staffLabel(x.leadId) || null, to: staffLabel(t.value) || null }]); return true; }
     if (t.id === "hd-role") { hdSave(id, { forgeRole: t.value }, [{ field: "role", label: "Forge's role", from: x.forgeRole || "lead", to: t.value }]); return true; }
@@ -4658,6 +4677,63 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
     return SB.edit;
   }
   function sbStatus(msg, err) { SB.status = msg; SB.err = Boolean(err); const el = document.getElementById("sb-status"); if (el) { el.textContent = msg; el.className = "job" + (err ? " err" : ""); } }
+  // ---------- Partner interest (on any opportunity or submission) ----------
+  // interest: { <partnerId or "@forge">: "interested" | "pass" | "unknown" } on the submission, or on decisions/<oppId> for an opportunity.
+  const INTEREST = { interested: "Interested", pass: "Not interested", unknown: "Unknown" };
+  const intLabel = (k) => k === "@forge" ? "Forge Institute" : partnerLabel(k);
+  const intRec = (kind, id) => (kind === "sub" ? S.submissions[id] : S.decisions[id]) || {};
+  function interestCands(kind, id) {
+    const rec = intRec(kind, id), ids = new Set(["@forge"]);
+    for (const cid of rec.consortia || []) consMembers(S.consortia[cid]).forEach((pid) => ids.add(pid));
+    for (const pid of rec.partners || []) { const p = S.partners[pid]; if (p) ids.add(isPersonP(p) && p.parentId && S.partners[p.parentId] ? p.parentId : pid); }
+    Object.keys(rec.interest || {}).forEach((k) => ids.add(k));
+    return [...ids].filter((k) => k === "@forge" || S.partners[k]);
+  }
+  function interestSummary(m) {
+    const e = Object.entries(m || {}), y = e.filter(([, v]) => v === "interested").map(([k]) => intLabel(k)), n = e.filter(([, v]) => v === "pass").map(([k]) => intLabel(k));
+    return y.length || n.length ? `<span class="intsum">${y.length ? `<span class="y">✓ ${esc(y.join(", "))}</span>` : ""}${y.length && n.length ? "<br>" : ""}${n.length ? `<span class="n">✗ ${esc(n.join(", "))}</span>` : ""}</span>` : "";
+  }
+  function interestHtml(kind, id) {
+    const m = intRec(kind, id).interest || {}, c = interestCands(kind, id);
+    const yes = c.filter((k) => m[k] === "interested").length, no = c.filter((k) => m[k] === "pass").length;
+    const others = sorted(S.partners).filter((p) => !c.includes(p.id) && !isPersonP(p)).sort((a, b) => partnerLabel(a.id).localeCompare(partnerLabel(b.id)));
+    return `<section class="panel intpanel" data-html2canvas-ignore><h3>Partner interest <span class="note">${yes} interested · ${no} not interested</span></h3>
+      <ul class="intlist">${c.map((k) => { const cur = m[k] || "unknown";
+        return `<li><span>${k === "@forge" ? "<b>Forge Institute</b>" : `<a href="#partner-${esc(k)}">${esc(intLabel(k))}</a>`}</span><span class="intseg" role="group" aria-label="${esc(intLabel(k))}: interest">${["interested", "pass", "unknown"].map((v) =>
+          `<button type="button" class="${cur === v ? `on ${v === "unknown" ? "unk" : v}` : ""}" aria-pressed="${cur === v}" data-intset="${kind}|${esc(id)}|${esc(k)}|${v}" ${ro()}>${INTEREST[v]}</button>`).join("")}</span></li>`; }).join("")}</ul>
+      ${others.length ? `<select data-intadd="${kind}|${esc(id)}" aria-label="Record interest for another partner" ${ro()}><option value="">+ Another partner…</option>${others.map((p) => `<option value="${esc(p.id)}">${esc(partnerLabel(p.id))}</option>`).join("")}</select>` : ""}
+      <p class="help">Forge and every partner organization on the ${kind === "sub" ? "team" : "teaming list"} are listed. Each answer is saved for the whole team as soon as you click it.</p></section>`;
+  }
+  async function intSet(kind, id, k, v) {
+    if (!db || !canWrite || !INTEREST[v]) return;
+    const rec = intRec(kind, id), from = rec.interest?.[k] || "unknown"; if (from === v) return;
+    const interest = { ...(rec.interest || {}), [k]: v };
+    try {
+      if (kind === "sub") await sbUpdate(id, { interest });
+      else { const body = await stamp({ ...(S.decisions[id] || {}), interest }); await db.doc("decisions/" + id).set(body); S.decisions = { ...S.decisions, [id]: body }; }
+      const name = kind === "sub" ? S.submissions[id]?.title : OPPS.find((o) => o.id === id)?.title;
+      logChange({ kind: kind === "sub" ? "submission" : "decision", action: "updated", targetId: kind === "sub" ? S.submissions[id]?.oppId || null : id, targetName: name || "",
+        changes: [{ field: "interest", label: `Interest: ${intLabel(k)}`, from: INTEREST[from], to: INTEREST[v] }] });
+      render();
+    } catch (err) { alertInline(errMsg(err)); }
+  }
+  // ---------- Duplicate a submission (any type) ----------
+  async function dupSub(id) {
+    const x = S.submissions[id]; if (!x || !db || !canWrite) return;
+    const docs = subDocsOf(id);
+    if (!(await confirmModal({ title: "Duplicate this submission?", ok: "Duplicate", danger: false,
+      body: `<p>Makes a new submission with this one's type, team, opportunity, sponsor, description, draft${docs.length ? ` and ${docs.length} supporting document${docs.length === 1 ? "" : "s"}` : ""}, under the next tracking number. Comments, sign-off and history stay with the original.</p><p>Afterwards you can close the original, for example by setting it to Withdrawn.</p>` }))) return;
+    const SKIP = new Set(["trackNo", "trackSeq", "trackYear", "createdAt", "createdBy", "updatedAt", "updatedBy", "reviewedBy", "approvedBy", "submittedAt", "resubmissionOf", "duplicateOf", "importedFrom"]);
+    const body = {}; for (const [k, v] of Object.entries(x)) if (!SKIP.has(k)) body[k] = v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v;
+    const g = gateOf(x), open = ["new", "screening", "scanning", "internal_review", "go", "drafting"].includes(g) ? g : "drafting";
+    Object.assign(body, { title: `Copy of ${x.title}`.slice(0, 200), duplicateOf: id, gate: open, status: STATUS_FROM_GATE[open], createdAt: new Date().toISOString(), createdBy: me || null });
+    try {
+      const ref = db.collection("submissions").doc(); Object.assign(body, nextTrack(new Date().toISOString().slice(0, 4))); await ref.set(await stamp(body)); S.submissions[ref.id] = body;
+      for (const d of docs) { const { id: _drop, ...rest } = d; try { await db.collection("subDocs").doc().set({ ...rest, subId: ref.id }); } catch { /* keep going */ } }
+      logChange({ kind: "submission", action: "duplicated", targetId: x.oppId || null, targetName: x.title, changes: [{ field: "track", label: "New tracking number", to: body.trackNo }] });
+      location.hash = subLink(ref.id);
+    } catch (err) { alertInline(errMsg(err)); }
+  }
   const sbUpdate = async (id, patch) => { const body = await stamp(patch); await db.doc("submissions/" + id).update(body); if (S.submissions[id]) S.submissions[id] = { ...S.submissions[id], ...body }; };
   async function saveSubmission(id, quiet) {
     const x = S.submissions[id], e = SB.edit; if (!x || !e || !db) return;
@@ -5071,7 +5147,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
   // Sub-types: "work" (the standard concepts → working draft flow, in any format from Submission types) and "iarpa"
   // (the IARPA Solutions Marketplace capability package). The team adds formats below; each opens in the standard flow.
   const subGroup = (x) => x.kind === "iarpa" ? "iarpa" : "work";
-  const NEW_SB = { q: "", oppId: null, kind: "work", typeId: "" };
+  const NEW_SB = { q: "", oppId: null, kind: "work", typeId: "", open: false };
   async function newSubmission() {
     if (!db || !canWrite) return;
     const title = val("sb-new-title"), kind = val("sb-new-kind") || "work";
@@ -5094,7 +5170,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     const row = (x) => { const o = oppOf(x), team = (x.partners || []).length + (x.consortia || []).length + (x.people || []).length + (x.staff || []).length, src = x.sourceId && S.sources[x.sourceId], drive = safeUrl(x.driveUrl || "");
       return `<tr><td class="mono" data-sv="${esc(x.trackNo || "")}">${esc(x.trackNo || "")}</td>
         <td style="min-width:220px"><a href="${subLink(x.id)}"><b>${esc(x.title)}</b></a>${x.summary ? `<div class="note">${esc(short(x.summary, 140))}</div>` : ""}</td>
-        <td>${subTypeTag(x)}</td><td data-sv="${GORD[gateOf(x)] ?? 99}">${gatePill(gateOf(x))}</td><td data-sv="${PORD[x.priority || "medium"]}">${prio(x)}</td>
+        <td>${subTypeTag(x)}</td><td data-sv="${GORD[gateOf(x)] ?? 99}">${gatePill(gateOf(x))}${x.submittedAt ? `<div class="note">${subDate(x.submittedAt)}</div>` : ""}</td><td data-sv="${PORD[x.priority || "medium"]}">${prio(x)}</td>
         <td>${x.leadId && S.staff[x.leadId] ? esc(staffLabel(x.leadId)) : ""}</td>
         <td style="min-width:180px">${o ? `<a href="#opp-${esc(o.id)}">${esc(short(o.title, 80))}</a>` : x.oppTitle ? esc(x.oppTitle) : `<span class="note">Not linked</span>`}</td>
         <td data-sv="${esc(o?.closeDate || "")}">${o?.closeDate ? dlHtml(o.closeDate) : ""}</td>
@@ -5102,12 +5178,12 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         <td data-sv="${esc(x.updatedAt || x.createdAt || "")}">${fmtDate(x.updatedAt || x.createdAt)}${x.updatedBy ? `<div class="note">${esc(names[x.updatedBy] || "a teammate")}</div>` : ""}</td>
         <td class="mono">${esc(o?.number || "")}</td><td>${esc(o?.agency || "")}</td><td>${esc(src?.name || "")}</td><td>${(x.forgeRole || "lead") === "lead" ? "Lead (prime)" : "Partner"}</td>
         <td class="num" data-sv="${x.kind === "iarpa" ? "" : words(x)}">${x.kind === "iarpa" ? "" : words(x)}</td><td>${drive ? `<a href="${esc(drive)}" target="_blank" rel="noopener">📁 Drive ↗</a>` : ""}</td>
-        <td data-sv="${esc(x.createdAt || "")}">${x.createdAt ? fmtDate(x.createdAt) : ""}</td><td>${esc(teamNames(x).slice(1).join("; "))}</td></tr>`; };
+        <td data-sv="${esc(x.createdAt || "")}">${x.createdAt ? fmtDate(x.createdAt) : ""}</td><td>${esc(teamNames(x).slice(1).join("; "))}</td><td>${interestSummary(x.interest)}</td></tr>`; };
     const subTable = (rows) => `<div class="tablewrap"><table class="sbtable" data-tkey="submissions-list"><thead><tr><th>Tracking #</th><th>Submission</th><th>Type</th><th>Status</th><th>Priority</th><th>Forge lead</th><th>Opportunity</th><th>Deadline</th><th>Team size</th><th>Updated</th>
-      <th data-opt>Notice number</th><th data-opt>Agency</th><th data-opt>Sponsor</th><th data-opt>Forge's role</th><th data-opt>Words</th><th data-opt>Drive folder</th><th data-opt>Created</th><th data-opt>Team</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
+      <th data-opt>Notice number</th><th data-opt>Agency</th><th data-opt>Sponsor</th><th data-opt>Forge's role</th><th data-opt>Words</th><th data-opt>Drive folder</th><th data-opt>Created</th><th data-opt>Team</th><th data-opt>Partner interest</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
     const oq = NEW_SB.q.trim().toLowerCase(), ores = oq ? OPPS.filter((z) => [z.title, z.number, z.agency].join(" ").toLowerCase().includes(oq)).slice(0, 8) : [];
     const no = NEW_SB.oppId && OPPS.find((z) => z.id === NEW_SB.oppId);
-    const startHtml = `<section class="panel" id="sb-start"><h2>Start a submission</h2>
+    const startHtml = !NEW_SB.open ? "" : `<section class="panel" id="sb-start"><div class="tbar"><h2 style="margin:0">Start a submission</h2><button type="button" class="btn-ghost btn-sm" data-sbstartjump="0">Close</button></div>
       <form id="sb-new-form" class="sbnew">
         <label>Type<select id="sb-new-kind" ${ro()}><option value="work" ${NEW_SB.kind === "work" ? "selected" : ""}>Submission work (concepts, then a working draft)</option>${types.map((t) => `<option value="t:${esc(t.id)}" ${NEW_SB.kind === "t:" + t.id ? "selected" : ""}>Submission work · ${esc(t.name)}</option>`).join("")}<option value="iarpa" ${NEW_SB.kind === "iarpa" ? "selected" : ""}>IARPA Marketplace (5-slide package and form)</option></select></label>
         <label class="wide">Submission name<input id="sb-new-title" maxlength="200" placeholder="${no ? "Leave blank to name it after the opportunity" : "e.g. Grid OT security workforce pilot"}" ${ro()}></label>
@@ -5119,17 +5195,18 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     const iaOpps = OPPS.filter((o) => isIarpaMarketplace(o) && stageOf(o) !== "declined").sort((a, b) => a.title.localeCompare(b.title));
     const iaHtml = SB.ftype === "iarpa" ? `<section class="panel"><h2>IARPA Marketplace opportunities</h2>${iaOpps.length ? `<div class="iastart">${iaOpps.map((o) => { const k = all.filter((x) => x.kind === "iarpa" && x.oppId === o.id).length;
         return `<div class="iarow"><div><a href="#opp-${esc(o.id)}"><b>${esc(o.title)}</b></a><div class="note">${esc(o.agency || "")} · ${pill(stageOf(o))}${k ? ` · ${k} IARPA submission${k === 1 ? "" : "s"}` : ""}</div></div><button class="btn${k ? "-ghost" : ""}" data-iarpastart="${esc(o.id)}" ${ro()}>${k ? "Start another" : "Start"}</button></div>`; }).join("")}</div>`
-      : `<p class="empty">No IARPA Solutions Marketplace opportunities yet. Add one on Opportunities, or start one above without an opportunity.</p>`}</section>` : "";
+      : `<p class="empty">No IARPA Solutions Marketplace opportunities yet. Add one on Opportunities, or use + Start a submission without an opportunity.</p>`}</section>` : "";
     const leads = sorted(S.staff).filter((s) => all.some((x) => x.leadId === s.id));
-    return `<div class="head"><div><h1>Submissions</h1><span class="sub">Every submission in one place: the team, status, priority and Forge lead, with the working draft or IARPA package underneath.</span></div><button type="button" class="btn" data-sbstartjump="1" ${ro()}>+ Start a submission</button></div>
+    return `<div class="head"><div><h1>Submissions</h1><span class="sub">Every submission in one place: the team, status, priority and Forge lead, with the working draft or IARPA package underneath.</span></div><button type="button" class="btn" data-sbstartjump="1" aria-expanded="${Boolean(NEW_SB.open)}" ${ro()}>+ Start a submission</button></div>
       <div class="sbtabs" role="tablist" aria-label="Submission type">${tabs.map(([k, l, c]) => `<button type="button" role="tab" aria-selected="${SB.ftype === k}" class="${SB.ftype === k ? "on" : ""}" data-sbtab="${esc(k)}">${esc(l)} <span class="n">${c}</span></button>`).join("")}</div>
       <div class="panel filters" id="sbfilters"><input id="sb-fq" placeholder="Search name, tracking number, notice number, partner…" value="${esc(SB.fq)}" aria-label="Search submissions" style="flex:1 1 220px">
         <select id="sb-fstatus" aria-label="Status"><option value="">All active</option>${GATES.map((g) => `<option value="${g}" ${SB.fstatus === g ? "selected" : ""}>${gateLabel(g)}</option>`).join("")}</select>
         <select id="sb-fprio" aria-label="Priority"><option value="">Any priority</option>${Object.entries(SUB_PRIORITY).map(([k, l]) => `<option value="${k}" ${SB.fprio === k ? "selected" : ""}>${l}</option>`).join("")}</select>
         <select id="sb-flead" aria-label="Forge lead"><option value="">Any lead</option>${me && staffOfUser(me) ? `<option value="@me" ${SB.flead === "@me" ? "selected" : ""}>I'm the lead</option>` : ""}${leads.map((s) => `<option value="${esc(s.id)}" ${SB.flead === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
         <span class="note">${rows.length} shown</span></div>
-      ${rows.length ? subTable(rows) : `<p class="panel empty">${all.length ? "No submissions match." : "No submissions yet. Start one below, or from an opportunity's page."}</p>`}
-      ${iaHtml}${startHtml}
+      ${startHtml}
+      ${rows.length ? subTable(rows) : `<p class="panel empty">${all.length ? "No submissions match." : "No submissions yet. Use + Start a submission, or start one from an opportunity's page."}</p>`}
+      ${iaHtml}
       <p class="help" style="margin-top:12px">Submission types (formats, outlines, rules and reference documents) are managed in <a href="#subtypes">Settings → Submission types</a>.</p>`;
   }
   function viewSubmission(id) {
@@ -6030,11 +6107,13 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
       <div class="tablewrap" style="border:0"><table class="htable"><thead><tr><th>Stage</th><th>Means</th></tr></thead><tbody>
         <tr><td><span class="pill new">New</span></td><td>Not looked at yet. Most scanned listings start here.</td></tr>
         <tr><td><span class="pill screening">Screening</span></td><td>Worth a look. Claude moves new listings it scores 6+ here.</td></tr>
+        <tr><td><span class="pill scanning">Scanning for researchers</span></td><td>Worth pursuing; looking for the right researchers or partners to take it on.</td></tr>
         <tr><td><span class="pill internal_review">Internal review</span></td><td>Being weighed for a go/no-go, usually with an internal deadline.</td></tr>
         <tr><td><span class="pill go">Go</span></td><td>Forge will pursue it. Assign owners and partners.</td></tr>
         <tr><td><span class="pill drafting">Drafting</span></td><td>The submission is being written.</td></tr>
         <tr><td><span class="pill submitted">Submitted</span></td><td>Sent; waiting for a decision.</td></tr>
         <tr><td><span class="pill awarded">Awarded</span> / <span class="pill not_awarded">Not awarded</span></td><td>The outcome.</td></tr>
+        <tr><td><span class="pill withdrawn">Withdrawn</span></td><td>Forge pulled out after starting. Duplicate a withdrawn submission to reuse its work.</td></tr>
         <tr><td><span class="pill declined">No-go</span></td><td>Forge decided not to pursue it (or withdrew).</td></tr>
       </tbody></table></div>
       <ul>
@@ -6046,9 +6125,13 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
       </ul>`],
     ["submissions", "Submissions: from concept to final draft", `
       <ol>
+        <li><b>Partner interest.</b> Every submission and opportunity page has a <b>Partner interest</b> box: mark Forge and each partner organization Interested, Not interested or Unknown. Add any other partner from its menu. The Submissions list has an optional Partner interest column.</li>
+        <li><b>Duplicate.</b> <b>Duplicate submission</b> (right side of any submission) copies its type, team, opportunity, draft and supporting documents into a new submission with the next tracking number. Use it when you close one (for example as <b>Withdrawn</b>) but want to reuse the work for a new opportunity.</li>
+        <li><b>Submitted date.</b> When a submission's status is Submitted (or later), a <b>Submitted on</b> date appears in the working area and in the list. It's filled with today's date when you set Submitted; change it if needed.</li>
+        <li><b>Umbrella opportunities.</b> Usually a submission's status is its opportunity's pipeline stage. An opportunity that takes many submissions, like the IARPA Solutions Marketplace, lets each submission keep its own status.</li>
         <li><b>Already have a draft?</b> Open the submission and use <b>Upload your draft</b> at the top. Claude picks the type if none is set, splits your draft into its sections (keeping your wording), fills in the short description and adds the people and partners it names. For IARPA it fills the slides and form fields. Boxes with text are kept unless you tick Replace.</li>
         <li><b>Supporting documents</b> (right-hand column): add any number of PDF, Word, PowerPoint, Excel, CSV or text files. Claude reads them as reference whenever it drafts, polishes or reviews that submission. Only the text is kept.</li>
-        <li><b>Start.</b> On an opportunity's page choose <b>Start a submission</b>, or use <b>Start a submission</b> on the Submissions page (with or without an opportunity). It opens under <a href="#submissions">Submissions</a> with the opportunity's teaming partners already filled in.</li>
+        <li><b>Start.</b> On an opportunity's page choose <b>Start a submission</b>, or use <b>+ Start a submission</b> at the top right of the Submissions page (with or without an opportunity). It opens under <a href="#submissions">Submissions</a> with the opportunity's teaming partners already filled in.</li>
         <li><b>Team</b> (top of every submission). Started from an opportunity, it brings in the Teaming idea's team (with each partner's role) or the opportunity's teaming partners. Add partners, consortia, organizations, Forge staff, or a person who isn't in Partners. A consortium lists its members to add (one at a time or all); each organization on the team lists its researchers, contacts and units to pick.</li>
         <li><b>Working area.</b> Status is the pipeline gate (for a linked submission it is the opportunity's stage, so changing it moves the opportunity on the Pipeline). Set priority (High, Medium, Low), the Forge lead, the name and a short description, link the opportunity and funding sponsor, and paste the Google Drive folder link. Each submission gets a tracking number (FI-year-serial) when it starts. On the right: <b>Download PDF of the draft submission</b> (IARPA: the five slides as they look, then the form) and <b>Download PDF of workspace</b> (the whole page without comments), then the <b>Notice</b> box with the linked opportunity's notice (NOFO) number, deadline and links, then the team's comments.</li>
         <li><b>Types.</b> The Submissions page lists every kind together, with tabs for <b>Submission work</b>, <b>IARPA Marketplace</b> (the five-slide package and form, one type) and each format. Add a new format under <b>Submission types</b> on that page.</li>
@@ -7696,6 +7779,7 @@ ${read.clean.slice(0, 60000)}
     const def = defaultInternal(o);
     const body = await stamp({
       ...(S.decisions[o.id]?.owner && !(dOwners.id === o.id && dOwners.list.length) ? { owner: S.decisions[o.id].owner } : {}),
+      ...(S.decisions[o.id]?.interest ? { interest: S.decisions[o.id].interest } : {}),
       stage: val("d-stage"), owners: dOwners.id === o.id ? [...dOwners.list] : (S.decisions[o.id]?.owners || []),
       partners: dPartners.id === o.id ? [...dPartners.list] : (S.decisions[o.id]?.partners || []),
       consortia: dPartners.id === o.id ? [...dPartners.cons] : (S.decisions[o.id]?.consortia || []), notes: (document.getElementById("d-notes").value || "").slice(0, 20000),
@@ -7944,8 +8028,10 @@ ${read.clean.slice(0, 60000)}
     if (ds.setperms) { (async () => { const note = document.getElementById("set-permnote"); try { const pm = await window.claude?.use?.("permissions"); if (!pm) throw new Error(); await pm.manage(); } catch { if (note) note.textContent = "Open the artifact's Permissions menu in Claude to change these."; } })(); return; }
     if (ds.sbtab !== undefined) { SB.ftype = ds.sbtab; if (route() === "iarpa-start") location.hash = "#submissions"; else render(); return; }
     if (ds.sbnewopp !== undefined) { NEW_SB.oppId = ds.sbnewopp || null; NEW_SB.q = ""; const k = val("sb-new-kind"); if (k) NEW_SB.kind = k; render(); document.getElementById(NEW_SB.oppId ? "sb-new-title" : "sb-new-oq")?.focus(); return; }
-    if (ds.sbstartjump) { document.getElementById("sb-start")?.scrollIntoView({ block: "start", behavior: "smooth" }); setTimeout(() => document.getElementById("sb-new-title")?.focus(), 300); return; }
+    if (ds.sbstartjump) { NEW_SB.open = ds.sbstartjump === "1"; render(); if (NEW_SB.open) { document.getElementById("sb-start")?.scrollIntoView({ block: "start", behavior: "smooth" }); setTimeout(() => document.getElementById("sb-new-title")?.focus(), 300); } return; }
     if (hdClick(t, ds)) return;
+    if (ds.intset) { const [k, id, pid, v] = ds.intset.split("|"); intSet(k, id, pid, v); return; }
+    if (ds.subdup) { dupSub(ds.subdup); return; }
     if (ds.iaremove) { const x = S.submissions[ds.iaremove]; armed.delete("sub:" + ds.iaremove); if (x && db) { subDocsOf(ds.iaremove).forEach((d) => db.doc("subDocs/" + d.id).delete().catch(() => {})); } if (x && db) db.doc("submissions/" + ds.iaremove).delete().then(() => { logChange({ kind: "submission", action: "deleted the submission", targetId: x.oppId || null, targetName: x.title, changes: [] }); location.hash = "#submissions"; }, (err) => hdStatus(errMsg(err), true)); return; }
     if (subClick(t, ds)) return;
     if (ds.addopp) { addOpp.open = true; render(); document.getElementById("ao-q")?.focus(); return; }
@@ -8129,6 +8215,7 @@ ${read.clean.slice(0, 60000)}
     if (e.target.id === "p-files") { const files = [...e.target.files]; e.target.value = ""; if (files.length) addFormFiles(files); return; }
     if (e.target.id === "p-url") { const u = e.target.value.trim(); if (safeUrl(u) && u !== pform.lastUrl) draftPartner(false); return; }
     if (hdChange(e.target)) return;
+    if (e.target.dataset?.intadd) { const [k, id] = e.target.dataset.intadd.split("|"); if (e.target.value) intSet(k, id, e.target.value, "interested"); return; }
     if (subChange(e.target)) return;
     if (e.target.id === "f-closed2") { ui.closed = e.target.checked; saveFilters(); return render(); }
     if (e.target.name === "pstage") { const cur = new Set(visCols()); if (e.target.checked) cur.add(e.target.value); else cur.delete(e.target.value); ui.pstages = STAGES.filter((st) => cur.has(st)); saveFilters(); stageMenuOpen = true; return render(); }
