@@ -1,6 +1,6 @@
 # Forge UI: design and interaction standard
 
-**Version 1.3 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
+**Version 1.4 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
 
 The kit:
 
@@ -182,6 +182,13 @@ For apps that scan sources or import records:
 - **Priority sources** rank above others: their records get a labeled score boost ("Posted on … (priority source)") and win when the same record is found in two places.
 - **Reference documents** (for example a sponsor's strategic plan) attach to the source: a 📑 icon on the source (ringed until you've reviewed them) and on its records, a card with the document link, a summary and stated priorities marked as drawn by Claude, Claude's relevance judgment labeled as judgment with a confidence, and **Mark reviewed** per person. AI suggestions use them and cite them.
 
+### 4.17 Work items with one standard top (submissions)
+- Every kind of work item opens with the same top, in this order: **Team**, then a **Working area** with a fact box on the right, then **Comments**. The kind-specific work follows below.
+- **Team**: the lead organization's chip and role first; groups (consortia) list their members to add, one at a time or all; each organization lists its people and units to pick. Allow people who aren't in the directory (name, organization, role). Say where the team came from when it was pulled in.
+- **Working area**: status uses the same stages as the pipeline (a linked item shares its record's stage, and changing it moves the record), plus Archived; priority High/Medium/Low; a lead picked from staff; a serial tracking number (PREFIX-year-serial) given when the item starts and shown read-only; name; short description; links to the record and sponsor via search pickers; a document-folder URL that becomes an **Open ↗** link. Fields save on change.
+- **Fact box**: the linked record's identifying number (with **Copy**), agency, deadline and links; a prompt to link one when there is none.
+- One list for all kinds, with tabs per kind and counts; new kinds (types) are added from the same page.
+
 ## 5. Accessibility and quality bar
 - Text contrast at least 4.5:1 in both themes; status is never color-alone (always text or an icon too).
 - Every control is reachable by keyboard with a visible orange focus ring; icon-only buttons have `aria-label`s; ratings are a radio group.
@@ -200,6 +207,7 @@ For apps that scan sources or import records:
 
 ## Changes
 
+- **1.4 (Dec 2026):** a standard top for work items: team, working area, fact box, comments; one list for every kind (4.17).
 - **1.3 (Dec 2026):** sources that need access, priority sources, and reference documents such as strategic plans (4.16).
 - **1.2 (Dec 2026):** comments on records (4.15); confirming records with the original publisher (4.14); matching components.
 - **1.1 (Dec 2026):** what counts as unsaved and the leave-without-saving popup (4.4); options add instead of replace, feedback on the user's own text (4.8); Schedules and automation page (4.11); step-by-step workflows (4.12); templates built from documents (4.13); records found or imported automatically (4.14); matching components. Confirmed that a comma always adds a tag (4.2), with saved entries kept whole.
