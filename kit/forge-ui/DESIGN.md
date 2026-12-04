@@ -191,6 +191,14 @@ For apps that scan sources or import records:
 - Right column, top to bottom: a **Download** panel (a PDF of the deliverable itself, and a PDF of the whole workspace without comments), the fact box, then comments.
 - Two types that do the same job are one type: keep one name, keep the rules documents both used, and move existing items over without losing their text (show the old text until it's placed, with a Claude step that fills only empty boxes).
 
+### 4.18 Settings as one tabbed hub; permissions; hierarchies that start folded
+
+- **One Settings place.** Configuration (staff and permissions, categories, schedules, submission types, personas and voices) lives under Settings as tabs, each with its own address. Working pages link to the tab instead of repeating the panel.
+- **Permissions** are View, Edit, Review, Approve per person. Unset means full use (no surprise lock-outs); the owner always has all. Say plainly that page permissions are not the same as who can open the page.
+- **Changing scheduled jobs** from a page: save the wanted schedule as a request, let the job's own worker apply it, and show the request's status (waiting, applied, not applied) with times.
+- **Personas and voices** shape how Claude writes, never what it states; link them to types or channels as defaults, and let a record pick its own.
+- **Hierarchies start folded**: a "most used" summary first, then folded sections per level (groups, organizations, people) as sortable tables, each row with its own rating and a rollup that pools every rating below it. The tree view folds per branch with Expand all / Collapse all, and remembers what's open across live updates.
+
 ## 5. Accessibility and quality bar
 - Text contrast at least 4.5:1 in both themes; status is never color-alone (always text or an icon too).
 - Every control is reachable by keyboard with a visible orange focus ring; icon-only buttons have `aria-label`s; ratings are a radio group.
@@ -209,6 +217,7 @@ For apps that scan sources or import records:
 
 ## Changes
 
+- **1.5 (Dec 2026):** Settings hub with tabs, permissions, editable schedules, personas and voices, folded hierarchies with rollup ratings (4.18).
 - **1.4 (Dec 2026):** a standard top for work items: team, working area, fact box, comments; one list for every kind (4.17).
 - **1.3 (Dec 2026):** sources that need access, priority sources, and reference documents such as strategic plans (4.16).
 - **1.2 (Dec 2026):** comments on records (4.15); confirming records with the original publisher (4.14); matching components.
