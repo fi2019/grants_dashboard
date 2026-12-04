@@ -47,7 +47,10 @@ npm run scan -- --max-evaluations 0 --keywords $W/kw/keywords --manual $W/man/ma
 
 Keep the JSON it prints. What the scan now does, in order:
 
-1. **Fetch** every source (Grants.gov keyword searches and agency sweeps, the DHS forecast).
+1. **Fetch** every source: DOE eXCHANGE first (DOE's own system and a priority source: its listings score higher and win
+   duplicate ties; Teaming Partner Lists are attached to their NOFO), the DOE Office of Science open NOFO list, EnergyWerx
+   (current and upcoming, with each opportunity's program rules), Grants.gov keyword searches and agency sweeps, and the DHS forecast.
+   eXCHANGE, Office of Science and EnergyWerx list only what is open, so a listing that drops off is marked closed.
 2. **Skip duplicates.** A listing is the same opportunity as one already stored, or one the team added,
    when it has the same notice number (ignoring case, spaces and dashes), shares a specific notice document
    or page, or has a near-identical title from the same agency with the same deadline. Different notice
@@ -92,7 +95,7 @@ stops taking proposals, a deadline moves, or the notice and its supporting docum
 npm run agency-check -- $W/agency-queue.json
 ```
 
-This checks NSF listings on nsf.gov and NIH listings in the NIH Guide by itself (up to 150 a run; each again every
+This checks NSF listings on nsf.gov, NIH listings in the NIH Guide and DOE DE-FOA listings on DOE eXCHANGE by itself (up to 150 a run; each again every
 7 days or when the listing changes) and writes the other agencies' listings that are due (up to 15; new listings
 and best fits first; each again every 14 days) to `$W/agency-queue.json`. Keep the JSON it prints.
 

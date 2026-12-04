@@ -12,6 +12,7 @@
  */
 import type { Opportunity } from "../types";
 import type { FetchOptions, SourceResult } from "./types";
+import { condenseNotice } from "./documents";
 
 export const EXCHANGE_HOME = "https://exchange.energy.gov/";
 const LIST_URL = "https://exchange.energy.gov/Default.aspx";
@@ -139,6 +140,9 @@ export function toOpportunity(f: ExchangeFoa, topics: ExchangeTopic[], teaming: 
     sourceRevision: f.ModifiedDate ?? null,
     // No notice links: the eXCHANGE page is one 25 MB page for every announcement, and its documents load in the browser.
     noticeHints: { attachments: [], links: [] },
+    ...(htmlToText(f.Description).length > 500 ? { noticeText: condenseNotice(htmlToText(f.Description)), noticeCheckedAt: now,
+      documents: [{ name: `${f.FoaNumber} on DOE eXCHANGE`, url: exchangeUrl(f.FoaId), kind: "html" as const, role: "notice" as const, from: "link" as const, pages: null, chars: htmlToText(f.Description).length, fetchedAt: now },
+        ...teaming.map((t) => ({ name: `Teaming Partner List: ${t.FoaTitle}`.slice(0, 200), url: teamingUrl(t.FoaId), kind: "html" as const, role: "other" as const, from: "link" as const, pages: null, chars: 0, fetchedAt: now }))] } : {}),
     screening: null,
     evaluation: null,
     stage: "new",

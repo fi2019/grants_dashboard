@@ -931,6 +931,22 @@ details.addform > summary::-webkit-details-marker { display: none }
 details.addform > summary::before { content: "+ "; color: var(--link) }
 details.addform[open] > summary::before { content: "− " }
 .tag.dhs { background: #5a3e8a }
+.tag.prio { background: #0b6e4f }
+.acc { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap }
+.acc.need { background: color-mix(in srgb, var(--warn, #b7791f) 14%, transparent); border-color: color-mix(in srgb, var(--warn, #b7791f) 45%, transparent) }
+.acc.ok { color: var(--muted) }
+.needacc { border-left: 4px solid var(--warn, #b7791f) }
+.needacc .reqhead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center }
+.acclist { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px }
+.acclist li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline }
+.planicon { text-decoration: none; font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--line); color: inherit }
+.planicon.unread { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset }
+.planicon.sm { font-size: 12px; padding: 1px 4px; margin-left: 4px; border: 0 }
+.plans { margin-top: 10px; display: grid; gap: 6px }
+.plan { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px }
+.plan > summary { cursor: pointer; list-style: revert }
+.planbody { margin-top: 8px; display: grid; gap: 6px }
+.planbody ul { margin: 0; padding-left: 18px }
 .tag.teaming { background: var(--n-partner) }
 .tag.asana { background: #7a4a8c }
 .cact { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; border-top: 1px dashed var(--line); padding-top: 8px }
@@ -1253,15 +1269,16 @@ details.addform[open] > summary::before { content: "− " }
   const ROLE_TEXT = { lead: "Forge can lead", either: "Lead or partner", partner: "Partner role", unclear: "Lead: check notice" };
   const roleOf = (o) => o.evaluation?.forgeRole || o.leadRole || "unclear";
   const roleWhy = (o) => o.evaluation?.roleRationale || o.leadReason || "";
-  const roleHtml = (o) => { const r = roleOf(o); return `<span class="role ${r}" title="${esc(roleWhy(o))}">${ROLE_TEXT[r]}</span>${agencyBadge(o)}`; };
+  const roleHtml = (o) => { const r = roleOf(o); return `<span class="role ${r}" title="${esc(roleWhy(o))}">${ROLE_TEXT[r]}</span>${agencyBadge(o)}${oppPlanIcon(o)}`; };
   // Funding vehicle labels (SBIR, BAA, Grant…) computed by the scanner from the listing.
   const MECH_ORDER = ["SBIR", "STTR", "BAA", "CSO", "OT", "Prize / challenge", "Fellowship", "RFI", "Notice of intent", "Forecast", "Grant", "Cooperative agreement", "Contract", "Foundation", "Agreement", "Congressional request", "Membership", "Other"];
   const MECH_CLASS = { SBIR: "sbir", STTR: "sttr", BAA: "baa", CSO: "cso", OT: "ot", Grant: "grant", "Cooperative agreement": "coop", Contract: "contract", Foundation: "fdn", Agreement: "agr", "Congressional request": "cong", Membership: "memb" };
   const MECH_SHORT = { "Congressional request": "Congressional", "Cooperative agreement": "Coop. agreement", "Prize / challenge": "Prize", "Notice of intent": "NOI" };
   const mechsOf = (o) => o.mechanisms || [];
   const mechHtml = (o) => mechsOf(o).length ? `<span class="mechs">${mechsOf(o).map((m) => `<span class="mech ${MECH_CLASS[m] || ""}" title="${esc(m)}">${esc(MECH_SHORT[m] || m)}</span>`).join("")}</span>` : "";
-  const SRC_LABEL = { "grants.gov": "grants.gov", "dhs-apfs": "DHS forecast", teaming: "Team concept", manual: "Added by team" };
-  const srcTag = (o, style) => `<span class="tag ${o.source === "dhs-apfs" ? "dhs" : o.source === "teaming" ? "teaming" : o.manual?.import === "asana" ? "asana" : ""}" ${o.source === "teaming" ? `title="Topic idea from the Teaming page that the team chose to pursue"` : o.manual?.import === "asana" ? `title="Imported from Forge's Asana opportunities list"` : ""} ${style ? `style="${style}"` : ""}>${o.manual?.import === "asana" ? "From Asana" : SRC_LABEL[o.source] || esc(o.source || "grants.gov")}</span>`;
+  const SRC_LABEL = { "grants.gov": "grants.gov", "dhs-apfs": "DHS forecast", "doe-exchange": "DOE eXCHANGE", "doe-sc": "DOE Office of Science", energywerx: "EnergyWerx", teaming: "Team concept", manual: "Added by team" };
+  const SRC_OPEN = { "doe-exchange": "Open on DOE eXCHANGE ↗", "doe-sc": "Open the NOFO from the Office of Science ↗", energywerx: "Open the EnergyWerx opportunity page ↗" };
+  const srcTag = (o, style) => `<span class="tag ${o.source === "dhs-apfs" ? "dhs" : o.source === "doe-exchange" ? "prio" : o.source === "teaming" ? "teaming" : o.manual?.import === "asana" ? "asana" : ""}" ${o.source === "teaming" ? `title="Topic idea from the Teaming page that the team chose to pursue"` : o.manual?.import === "asana" ? `title="Imported from Forge's Asana opportunities list"` : ""} ${style ? `style="${style}"` : ""}>${o.manual?.import === "asana" ? "From Asana" : SRC_LABEL[o.source] || esc(o.source || "grants.gov")}</span>`;
   const realCriteria = (o) => o.criteria.filter((c) => c.id !== "lead_eligible");
   const dots = (o) => `<span class="dots">${realCriteria(o).map((c) => `<span class="dot ${c.status}" title="${esc(c.label)}: ${c.status === "unknown" ? "not stated" : c.status}"></span>`).join("")}</span>`;
   const oppLink = (o) => `<a href="#opp-${o.id}" class="ttl">${esc(o.title)}</a>`;
@@ -1781,7 +1798,7 @@ ${String(text).slice(0, SEND_CHARS)}
   function whatItIsHtml(o) {
     const d = String(o.description || "").trim();
     const head = o.source === "teaming" ? "The concept" : "What it is";
-    const src = o.source === "teaming" ? "From the Teaming topic idea" : o.source === "manual" ? (o.manual?.import === "asana" ? "From the Asana task notes" : o.manual?.sourceDoc ? `Summarized by Claude from ${o.manual.sourceDoc}` : o.manual?.lookup ? "Found online by Claude" : "Entered by the team") : o.source === "dhs-apfs" ? "From the DHS acquisition forecast" : "From the official listing";
+    const src = o.source === "teaming" ? "From the Teaming topic idea" : o.source === "manual" ? (o.manual?.import === "asana" ? "From the Asana task notes" : o.manual?.sourceDoc ? `Summarized by Claude from ${o.manual.sourceDoc}` : o.manual?.lookup ? "Found online by Claude" : "Entered by the team") : o.source === "dhs-apfs" ? "From the DHS acquisition forecast" : o.source === "doe-exchange" ? "From DOE eXCHANGE (DOE's own funding system)" : o.source === "doe-sc" ? "From the DOE Office of Science funding page" : o.source === "energywerx" ? "From EnergyWerx (DOE partnership intermediary)" : "From the official listing";
     if (!d) return `<section class="panel whatis"><h2>${head}</h2><p class="empty">The listing has no description. Open the official listing for details.</p></section>`;
     const long = d.length > 900;
     return `<section class="panel whatis"><h2>${head} <span class="note" style="font-weight:400">· ${src}</span></h2>
@@ -1805,7 +1822,7 @@ ${String(text).slice(0, SEND_CHARS)}
         <div style="display:grid;gap:16px;min-width:0">
           <div><div class="meta" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--muted);font-size:13px">${srcTag(o)}${esc(o.agency)} ${o.number ? `<span class="mono">${esc(o.number)}</span>` : ""} ${pill(st)} ${roleHtml(o)} ${mechHtml(o)}</div>
             <h1 style="font-size:24px;margin-top:6px">${esc(o.title)}</h1>
-            ${o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${o.source === "dhs-apfs" ? "View the DHS forecast page (download the full forecast there) ↗" : o.source === "teaming" ? "Open the funding sponsor's page ↗" : o.source === "manual" ? (o.manual?.import === "asana" ? (/drive\.google|docs\.google/.test(o.url) ? "Open the Google Drive folder ↗" : "Open the link from Asana ↗") : "Open the official listing ↗") : "View the official listing on Grants.gov ↗"}</a>` : ""}</div>
+            ${o.url ? `<a href="${esc(o.url)}" target="_blank" rel="noopener">${o.source === "dhs-apfs" ? "View the DHS forecast page (download the full forecast there) ↗" : o.source === "teaming" ? "Open the funding sponsor's page ↗" : o.source === "manual" ? (o.manual?.import === "asana" ? (/drive\.google|docs\.google/.test(o.url) ? "Open the Google Drive folder ↗" : "Open the link from Asana ↗") : "Open the official listing ↗") : SRC_OPEN[o.source] || "View the official listing on Grants.gov ↗"}</a>` : ""}</div>
           ${agencyCheckHtml(o)}
           ${(() => { const subs = subsFor(o.id); return `<div class="sbstart">${subs.map((x) => `<a class="btn${subs.length === 1 ? "" : "-ghost"}" href="${subLink(x.id)}">${x.kind === "iarpa" ? "Open IARPA draft" : "Open submission"}: ${esc(short(x.title, 60))} <span class="note">(${SUB_STATUS[x.status] || "Concept"})</span></a>`).join("")}
             <button class="${subs.length ? "btn-ghost" : "btn"}" data-substart="${esc(o.id)}" ${ro()}>${subs.length ? "Start another submission" : "Start a submission concept"}</button>
@@ -1844,6 +1861,7 @@ ${String(text).slice(0, SEND_CHARS)}
             ${ev.risks.length ? sec("Risks and open questions", `<ul style="margin:0;padding-left:18px">${ev.risks.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>`) : ""}
             <p class="note" style="margin:0">Evaluated ${fmtDate(ev.evaluatedAt)} · ${esc(ev.model)}. AI-generated; verify before relying on it.</p>`
           : o.source === "teaming" ? "" : `<p class="panel empty">Not yet evaluated by Claude. The score shown is a keyword pre-score.</p>`}
+          ${oppPlansHtml(o)}
           ${commentsHtml("opp:" + o.id, o.title)}
           ${(() => { const hs = Object.values(S.history).filter((h) => (h.kind === "decision" || h.kind === "rating") && h.targetId === o.id).sort((a, b) => String(b.at).localeCompare(String(a.at)));
             return hs.length ? `<section class="panel"><h2>Change history</h2><ul class="hist">${hs.map((h) => entryHtml(h, false)).join("")}</ul></section>` : ""; })()}
@@ -2135,6 +2153,23 @@ ${String(text).slice(0, SEND_CHARS)}
   // Catalog fields come from the Federal Funding Sources Catalog (Nov 20, 2026); the team can add and edit.
   const SOURCE_CATEGORIES = ["Government-wide portal", "Civilian agency", "DoD R&D agency", "DoD innovation", "DoD lab", "Intelligence Community", "SBIR / STTR", "OT consortium", "PIA (Partnership Intermediary)", "Prize / Challenge", "Forecast / market intel", "Contract vehicle (IDIQ)", "Investment / loans", "Industry engagement", "Small business program", "Directory", "Other"];
   const SOURCE_STATUS = ["Connected", "Needs connector", "Manual check", "Paused"];
+  // What it takes to read a sponsor's listings. Anything but Public / Set up is a to-do for the team (shown above the list).
+  const SOURCE_ACCESS = ["Public (no login)", "API key needed", "Login or account needed", "Membership needed", "Blocks automated reads", "Access set up"];
+  const accessOf = (x) => x.access || (x.credential ? "API key needed" : "Public (no login)");
+  const needsAccess = (x) => !["Public (no login)", "Access set up"].includes(accessOf(x)) && x.status !== "Paused";
+  const ACCESS_ICON = { "API key needed": "🔑", "Login or account needed": "🔒", "Membership needed": "🪪", "Blocks automated reads": "⛔", "Access set up": "✓" };
+  function accessTag(x) {
+    const a = accessOf(x); if (a === "Public (no login)") return "";
+    return `<span class="acc ${needsAccess(x) ? "need" : "ok"}" tabindex="0" data-tip="${esc(x.accessNote || a)}">${ACCESS_ICON[a] || ""} ${esc(a)}</span>`;
+  }
+  function accessPanel(all) {
+    const xs = all.filter(needsAccess).sort((a, b) => SOURCE_ACCESS.indexOf(accessOf(a)) - SOURCE_ACCESS.indexOf(accessOf(b)) || a.name.localeCompare(b.name));
+    if (!xs.length) return "";
+    return `<section class="panel needacc" id="needs-access"><div class="reqhead"><b>Needs a key, login or membership · ${xs.length}</b>
+        <span class="note">These sponsors can't be read by the scanner until someone sets up access. Fix one, then edit it and set Access to "Access set up".</span>
+        <button type="button" class="btn-ghost" data-accfilter="1">${sf.status === "@access" ? "Show all sponsors" : "Show only these"}</button></div>
+      <ul class="acclist">${xs.map((x) => `<li><span class="acc need">${ACCESS_ICON[accessOf(x)] || ""} ${esc(accessOf(x))}</span> <a href="#src-${esc(x.id)}" data-srcjump="${esc(x.id)}">${esc(x.name)}</a>${x.credential ? ` <span class="mono note">${esc(x.credential)}</span>` : ""}${x.accessNote ? ` <span class="note">— ${esc(x.accessNote)}</span>` : ""}${safeUrl(x.accessUrl || x.url) ? ` <a class="note" href="${esc(x.accessUrl || x.url)}" target="_blank" rel="noopener">Go to sign-in ↗</a>` : ""}</li>`).join("")}</ul></section>`;
+  }
   const sf = { q: "", cat: "", api: "", status: "" };
   const statusClass = (st) => st === "Connected" ? "on" : st === "Paused" ? "off" : "todo";
   // Daily source check results (settings/sourceHealth), written by the scheduled scan.
@@ -2218,12 +2253,72 @@ ${String(text).slice(0, SEND_CHARS)}
     try { await db.doc("sources/" + id).update(await stamp({ requirements: list })); logChange({ kind: "source", action: "removed proposal requirements from", targetId: id, targetName: x.name, changes: [{ field: "requirements", label: `${gone?.stage || ""} requirements`, from: clip(gone?.outline || ""), to: null }] }); }
     catch (err) { alertInline(errMsg(err)); }
   }
+  // ---------- sponsor strategic plans ----------
+  // Each funding sponsor can hold its current strategic plans (found and summarized by Claude from official sources).
+  // They show as 📑 on the sponsor and on its opportunities, and feed topic ideas and teaming suggestions.
+  let PLAN_IDX = null, PLAN_SRC = null;
+  const PLAN_OPEN = new Set();   // plan cards left open, kept across redraws
+  function planIndex() {
+    if (PLAN_SRC === S.sources && PLAN_IDX) return PLAN_IDX;
+    PLAN_SRC = S.sources;
+    PLAN_IDX = sorted(S.sources).flatMap((src) => (src.strategicPlans || []).map((plan, i) => ({ src, plan, i,
+      res: (plan.match || []).filter(Boolean).map((m) => new RegExp(String(m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")) })));
+    return PLAN_IDX;
+  }
+  /** Plans whose sponsor matches an opportunity: by office name in its agency or title, else by agency code. */
+  function plansFor(o) {
+    const hay = `${o.agency || ""} ${o.title || ""}`, code = String(o.agencyCode || "").toUpperCase();
+    const hits = planIndex().filter((x) => x.res.length ? x.res.some((r) => r.test(hay)) : (x.plan.agencyCodes || []).some((c) => code.startsWith(String(c).toUpperCase())));
+    // An office's own plan beats its department's: drop department-wide plans when an office plan matched.
+    const office = hits.filter((x) => x.res.length);
+    return office.length ? [...office, ...hits.filter((x) => !x.res.length && x.plan.scope === "department")].slice(0, 4) : hits.slice(0, 3);
+  }
+  const reviewsOf = (plan) => Object.entries(plan.reviews || {});
+  function planIcon(x) {
+    const n = (x.strategicPlans || []).length; if (!n) return "";
+    const unread = (x.strategicPlans || []).filter((p) => !(p.reviews || {})[me]).length;
+    return `<a class="planicon${unread ? " unread" : ""}" href="#src-${esc(x.id)}" data-planopen="${esc(x.id)}" data-tip="${n} strategic plan${n > 1 ? "s" : ""} on file${unread ? ` · ${unread} you haven't reviewed` : " · all reviewed by you"}" aria-label="Strategic plans on file: ${n}">📑${n > 1 ? n : ""}</a>`;
+  }
+  const oppPlanIcon = (o) => { const ps = plansFor(o); return ps.length ? `<span class="planicon sm" data-tip="${esc(`Strategic plan on file: ${ps.map((x) => x.plan.title).join("; ")}`)}" tabindex="0" aria-label="Sponsor strategic plan on file">📑</span>` : ""; };
+  function planCard(src, plan, i, compact) {
+    const revs = reviewsOf(plan), mine = (plan.reviews || {})[me];
+    const key = `${src.id}:${i}`;
+    return `<details class="plan" data-plandet="${esc(key)}" ${PLAN_OPEN.has(key) ? "open" : ""}><summary><span aria-hidden="true">📑</span> <b>${esc(plan.title)}</b> <span class="note">${esc(plan.publisher || src.name)}${plan.date ? ` · ${esc(plan.date)}` : ""}${revs.length ? ` · reviewed by ${revs.length}` : " · not reviewed yet"}</span></summary>
+      <div class="planbody">${plan.summary ? `<p>${esc(plan.summary)}</p>` : ""}
+        ${(plan.priorities || []).length ? `<div class="stlbl">Stated priorities</div><ul>${plan.priorities.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${plan.relevance ? `<p class="note"><b>Why it matters to Forge (Claude's judgment${plan.confidence ? `, ${esc(plan.confidence)} confidence` : ""}):</b> ${esc(plan.relevance)}</p>` : ""}
+        <div class="btns">${safeUrl(plan.url) ? `<a class="btn" href="${esc(plan.url)}" target="_blank" rel="noopener">Read the ${plan.kind === "pdf" ? "PDF" : "document"} ↗</a>` : ""}${safeUrl(plan.landingUrl) && plan.landingUrl !== plan.url ? `<a class="btn-ghost" href="${esc(plan.landingUrl)}" target="_blank" rel="noopener">Announcement ↗</a>` : ""}
+          <button type="button" class="btn-ghost" data-planrev="${esc(src.id)}" data-idx="${i}" ${ro()}>${mine ? "✓ You reviewed it · undo" : "Mark reviewed"}</button>
+          ${revs.length ? `<span class="note">Reviewed by ${revs.map(([uid, r]) => esc(uid === me ? "you" : (names[uid] || r.name || "a teammate"))).join(", ")}</span>` : ""}</div>
+        <p class="help">Summary and priorities were drawn from the document by Claude${plan.addedAt ? ` on ${fmtDate(plan.addedAt)}` : ""}; read the document before relying on them.</p></div></details>`;
+  }
+  const plansHtml = (x) => (x.strategicPlans || []).length ? `<div class="plans" id="plans-${esc(x.id)}"><div class="reqhead"><b>Strategic plans on file</b><span class="note">Used for topic ideas and teaming suggestions</span></div>${x.strategicPlans.map((p, i) => planCard(x, p, i)).join("")}</div>` : "";
+  function oppPlansHtml(o) {
+    const ps = plansFor(o); if (!ps.length) return "";
+    return `<section class="panel" id="sponsor-plans"><h2>📑 Sponsor strategic plans</h2><p class="note">What the sponsor says it's prioritizing. Claude uses these when it suggests topics and teams.</p>${ps.map((x) => planCard(x.src, x.plan, x.i, true)).join("")}</section>`;
+  }
+  async function togglePlanReview(id, i) {
+    const x = S.sources[id]; if (!x || !db || !canWrite || !me) return;
+    const list = JSON.parse(JSON.stringify(x.strategicPlans || [])), plan = list[i]; if (!plan) return;
+    plan.reviews = plan.reviews || {};
+    const was = Boolean(plan.reviews[me]);
+    if (was) delete plan.reviews[me]; else plan.reviews[me] = { at: new Date().toISOString() };
+    try {
+      await db.doc("sources/" + id).update(await stamp({ strategicPlans: list }));
+      logChange({ kind: "source", action: was ? "unmarked as reviewed" : "reviewed the strategic plan", targetId: id, targetName: x.name, changes: [{ field: "strategicPlans", label: "Strategic plan", to: clip(plan.title) }] });
+    } catch (err) { alertInline(errMsg(err)); }
+  }
+  /** Licensing and CRADA opportunities the team flagged for idea generation (only used when they strongly align). */
+  const cradaInputs = () => sorted(S.sources).filter((x) => x.useInIdeas && x.status !== "Paused").map((x) => ({ name: x.name, url: x.url, agency: x.parentAgency,
+    opportunities: String(x.focusAreas || "").slice(0, 2500), notes: String(x.notes || "").slice(0, 400) }));
+  const planDigest = (ps) => ps.map(({ plan }) => ({ title: plan.title, publisher: plan.publisher, date: plan.date, priorities: (plan.priorities || []).slice(0, 10), summary: String(plan.summary || "").slice(0, 600) }));
+
   function viewSources() {
     const e = editing.source && editing.source !== "new" ? S.sources[editing.source] || {} : {};
     const isNew = !editing.source || editing.source === "new";
     const all = sorted(S.sources);
     const q = sf.q.trim().toLowerCase();
-    const rows = all.filter((x) => (!sf.cat || (x.category || "Other") === sf.cat) && (!sf.api || (x.api || "No") === sf.api) && (!sf.status || (sf.status === "@problem" ? hasProblem(x) : sf.status === "@reqs" ? (x.requirements || []).length > 0 : (x.status || "Needs connector") === sf.status))
+    const rows = all.filter((x) => (!sf.cat || (x.category || "Other") === sf.cat) && (!sf.api || (x.api || "No") === sf.api) && (!sf.status || (sf.status === "@problem" ? hasProblem(x) : sf.status === "@access" ? needsAccess(x) : sf.status === "@plans" ? (x.strategicPlans || []).length > 0 : sf.status === "@reqs" ? (x.requirements || []).length > 0 : (x.status || "Needs connector") === sf.status))
       && (!q || [x.name, x.mechanisms, x.focusAreas, x.parentAgency, x.notes, x.category].some((f) => String(f || "").toLowerCase().includes(q))));
     const count = (fn) => all.filter(fn).length;
     const opt = (v, l, cur) => `<option value="${esc(v)}" ${cur === v ? "selected" : ""}>${esc(l)}</option>`;
@@ -2231,8 +2326,8 @@ ${String(text).slice(0, SEND_CHARS)}
     // Within a category: connected first, then those with an API, then by name.
     const rank = (x) => (x.status === "Connected" ? 0 : 3) + ({ Yes: 0, Partial: 1 }[x.api] ?? 2);
     const groups = SOURCE_CATEGORIES.map((c) => [c, rows.filter((x) => (x.category || "Other") === c).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))]).filter(([, xs]) => xs.length);
-    const item = (x) => `<div class="item ${staleClass(x)}"><div class="top"><h3>${safeUrl(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>` : esc(x.name)}</h3>
-        <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${healthHtml(x)}${x.api ? `<span class="api ${String(x.api).toLowerCase()}" title="API available">API: ${esc(x.api)}</span>` : ""}<span class="status ${statusClass(x.status)}">${esc(x.status || "Needs connector")}</span></span></div>
+    const item = (x) => `<div class="item ${staleClass(x)}" id="src-${esc(x.id)}"><div class="top"><h3>${safeUrl(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>` : esc(x.name)}</h3>
+        <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${planIcon(x)}${accessTag(x)}${healthHtml(x)}${x.api ? `<span class="api ${String(x.api).toLowerCase()}" title="API available">API: ${esc(x.api)}</span>` : ""}<span class="status ${statusClass(x.status)}">${esc(x.status || "Needs connector")}</span></span></div>
       <div>${pullHtml(x)}</div>
       <div class="kv">${x.parentAgency ? `<span>Agency <b>${esc(x.parentAgency)}</b></span>` : ""}${x.mechanisms ? `<span>Mechanisms <b>${esc(x.mechanisms)}</b></span>` : ""}</div>
       ${x.apiDetails || x.apiUrl ? `<div class="kv"><span>Data access <b>${esc(x.apiDetails || x.apiUrl)}</b></span>${x.credential ? `<span>Key name <b class="mono">${esc(x.credential)}</b></span>` : ""}</div>` : ""}
@@ -2244,15 +2339,17 @@ ${String(text).slice(0, SEND_CHARS)}
         ${x.verification ? `<span>Verification <b>${esc(x.verification)}</b></span>` : ""}
         ${safeUrl(x.reference) ? `<span>Reference <a href="${esc(x.reference)}" target="_blank" rel="noopener">${esc(x.reference.replace(/^https?:\/\//, "").slice(0, 80))} ↗</a></span>` : ""}
       </div></details>` : ""}
+      ${plansHtml(x)}
       ${reqsHtml(x)}
       <div class="btns">${editBtn("source", x.id)}${removeBtn("source", x.id)}</div></div>`;
     return `<div class="head"><div><h1>Funding sponsors</h1><p class="sub" style="margin:4px 0 0">Who funds the work and where Forge looks: portals, agencies, DoD and IC innovation offices, consortia and intermediaries. Connected sponsors feed the scanner; the rest need a connector or a manual check.</p></div></div>
       <div class="srcstats"><span><b>${all.length}</b> funding sponsors</span><span><b>${count((x) => x.status === "Connected")}</b> connected</span><span><b>${count((x) => x.api === "Yes")}</b> with an API</span><span><b>${count((x) => x.api === "Partial")}</b> partial API</span><span><b>${count((x) => (x.status || "") === "Manual check")}</b> manual check</span><span><b>${count((x) => (x.requirements || []).length)}</b> with proposal requirements</span><span style="color:var(--bad)"><b style="color:inherit">${count(hasProblem)}</b> with a problem</span>${S.settings.sourceHealth?.checkedAt ? `<span>Checked ${new Date(S.settings.sourceHealth.checkedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago" })} CT · hover a Problem for the reason</span>` : ""}${S.settings.catalog?.compiled ? `<span>Catalog compiled ${esc(S.settings.catalog.compiled)}</span>` : ""}<span><i class="swatch stale1"></i><b style="color:inherit;font-family:inherit">${count((x) => staleClass(x) === "stale1")}</b> not pulled or updated in over 1 week</span><span><i class="swatch stale3"></i><b style="color:inherit;font-family:inherit">${count((x) => staleClass(x) === "stale3")}</b> over 3 weeks</span></div>
+      ${accessPanel(all)}
       <div class="panel filters" id="sfilters">
         <input id="sf-q" placeholder="Search name, mechanism, focus area…" value="${esc(sf.q)}" aria-label="Search funding sponsors">
         <select id="sf-cat" aria-label="Category">${opt("", "All categories", sf.cat)}${SOURCE_CATEGORIES.map((c) => opt(c, c, sf.cat)).join("")}</select>
         <select id="sf-api" aria-label="API">${opt("", "Any API", sf.api)}${opt("Yes", "API: Yes", sf.api)}${opt("Partial", "API: Partial", sf.api)}${opt("No", "API: No", sf.api)}</select>
-        <select id="sf-status" aria-label="Status">${opt("", "Any status", sf.status)}${opt("@problem", "Has a problem", sf.status)}${opt("@reqs", "Has proposal requirements", sf.status)}${SOURCE_STATUS.map((x) => opt(x, x, sf.status)).join("")}</select>
+        <select id="sf-status" aria-label="Status">${opt("", "Any status", sf.status)}${opt("@access", "Needs a key or login", sf.status)}${opt("@plans", "Has a strategic plan", sf.status)}${opt("@problem", "Has a problem", sf.status)}${opt("@reqs", "Has proposal requirements", sf.status)}${SOURCE_STATUS.map((x) => opt(x, x, sf.status)).join("")}</select>
         <span class="note" id="sf-count">${rows.length} shown</span>
       </div>
       <details class="panel addform" ${isNew ? "" : "open"}><summary>${isNew ? "Add a funding sponsor" : "Edit funding sponsor"}</summary>
@@ -2261,6 +2358,8 @@ ${String(text).slice(0, SEND_CHARS)}
           ${selectField("s-category", "Category", SOURCE_CATEGORIES, e.category || "Other")}
           ${selectField("s-api-avail", "API available?", ["Yes", "Partial", "No"], e.api || "No")}
           ${selectField("s-status", "Status", SOURCE_STATUS, e.status || "Needs connector")}
+          ${selectField("s-access", "Access", SOURCE_ACCESS, e.name ? accessOf(e) : "Public (no login)")}
+          ${field("s-accnote", "What access is needed (optional)", e.accessNote, 'maxlength="300" placeholder="e.g. Free SAM.gov account, then request an API key"')}
           ${field("s-url", "Website (where to find)", e.url, 'type="url" placeholder="https://"')}
           ${field("s-api", "API or feed URL (optional)", e.apiUrl, 'type="url" placeholder="https://"')}
           ${field("s-cred", "API key name (optional)", e.credential, 'placeholder="CONNECTWERX_API_KEY" maxlength="64" autocomplete="off" spellcheck="false"')}
@@ -2887,7 +2986,7 @@ Reply with only a JSON object:
     const docRow = (d) => `<li><span class="tag">${ROLE[d.role] || "Other"}</span> ${safeUrl(d.url) ? `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${esc(d.name)}</a>` : esc(d.name)} <span class="note">${esc(String(d.kind || "").toUpperCase())}${d.pages ? ` · ${d.pages} pages` : ""}${d.chars ? ` · read by the scan` : d.role === "notice" || d.role === "other" ? "" : " · listed, not read"}${d.error ? ` · couldn't read (${esc(d.error)})` : ""}${d.from === "page" ? " · found on a linked page" : d.from === "link" ? " · linked from the listing" : d.from === "agency" ? " · from the agency's own site" : ""}</span></li>`;
     const notice = docs.filter((d) => d.role === "notice" || d.role === "other"), mats = docs.filter((d) => d.role === "template" || d.role === "form");
     const alsoRow = (a) => { const there = a.pageId && OPPS.some((x) => x.id === a.pageId);
-      return `<li>${there ? `<a href="#opp-${esc(a.pageId)}">${esc(a.title)}</a>` : safeUrl(a.url) ? `<a href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)} <span class="note">${esc(a.source)}${a.number ? ` · <span class="mono">${esc(a.number)}</span>` : ""} · ${esc(a.reason || "")}${a.seenAt ? ` · ${fmtDate(a.seenAt)}` : ""}</span></li>`; };
+      return `<li>${there ? `<a href="#opp-${esc(a.pageId)}">${esc(a.title)}</a>` : safeUrl(a.url) ? `<a href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener">${esc(a.title)}</a>` : esc(a.title)} <span class="note">${esc(SRC_LABEL[a.source] || a.source)}${a.number ? ` · <span class="mono">${esc(a.number)}</span>` : ""} · ${esc(a.reason || "")}${a.seenAt ? ` · ${fmtDate(a.seenAt)}` : ""}</span></li>`; };
     return `<section class="panel" id="notice-docs"><h2>Notice and documents</h2>
       ${o.reevaluate ? `<p class="notice">Changed since Claude scored it (${esc(o.reevaluate)}). Claude scores it again in the next daily scan.</p>` : ""}
       ${ch.length ? `<div><span class="stlbl">Updates from the source</span><ul class="note">${ch.map((c) => `<li>${fmtDate(c.at)}: ${esc(c.what)}</li>`).join("")}</ul></div>` : ""}
@@ -5028,14 +5127,16 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         howToSubmit: o.noticeFacts?.submission || undefined,
         reviewCriteria: co?.whatReviewersReward || undefined, requiredSections: co?.outline?.map((x) => x.section) || undefined,
         submissionRules: iarpa ? typeBase(iarpa, 6000, ["Notice (rules and scoring)", "Submission rules", "Scoring and evaluation criteria", "Template"]) : undefined,
-        teamConcept: o.concept ? String(o.concept.description || "").slice(0, 1500) : undefined }; });
+        teamConcept: o.concept ? String(o.concept.description || "").slice(0, 1500) : undefined,
+        sponsorStrategy: plansFor(o).length ? planDigest(plansFor(o)) : undefined }; });
     const sources = set.filter((x) => x.kind === "source").map(({ key, ref: x }) => ({ key, name: x.name, agency: x.parentAgency, category: x.category,
       mechanisms: x.mechanisms, interestAreas: String(x.focusAreas || "").slice(0, 1800), unsolicitedPath: String(x.unsolicited || "").slice(0, 700), notes: String(x.notes || "").slice(0, 500),
-      proposalRequirements: (x.requirements || []).map((r) => ({ stage: r.stage, outline: String(r.outline || "").slice(0, 2500), notes: r.notes || "" })) }));
+      proposalRequirements: (x.requirements || []).map((r) => ({ stage: r.stage, outline: String(r.outline || "").slice(0, 2500), notes: r.notes || "" })),
+      strategy: (x.strategicPlans || []).length ? planDigest(x.strategicPlans.map((plan) => ({ plan }))) : undefined }));
     const pickedIds = new Set(partners.map((x) => x.key.slice(2)));
     const consortia = sorted(S.consortia).filter((c) => consMembers(c).some((pid) => pickedIds.has(pid))).map((c) => ({ name: c.name, lead: consLeadName(c) || "not set",
       members: [...(consHasForge(c) ? ["Forge Institute"] : []), ...consMembers(c).map(partnerLabel)] }));
-    return { topics: b.topics, partners, opportunities, sources, consortia, set };
+    return { topics: b.topics, partners, opportunities, sources, consortia, set, cradas: cradaInputs() };
   }
   // ---------- saved Teaming configurations ----------
   // A saved configuration keeps focus areas, picks and graph settings so the team can come back and refresh topic ideas.
@@ -5168,6 +5269,8 @@ Rules:
 - If a sponsor or opportunity limits who can lead (for example small businesses or universities only), make Forge a partner and say who must lead.
 - A partner listed with "partOf" is a center, department or person inside that organization; name it specifically.
 - A partner marked "startup" may be able to lead SBIR/STTR or small-business set-asides; if you rely on that, add "confirm small-business size and eligibility" to gaps. Partners listing "memberOf" already work together in that consortium; "consortia" lists those groups and their lead. When Forge Institute leads a consortium whose members you use, make Forge the lead ("forgeRole": "lead") unless the sponsor's rules require someone else.
+- "strategy" (on a sponsor) and "sponsorStrategy" (on an opportunity) are the sponsor's own strategic plans. Prefer topics that answer a stated priority, and name the plan and priority in fundingFit (for example "CESER strategy: harden OT in rural utilities"). Don't claim a plan says something it doesn't.
+- "licensingAndCrada" lists federal technologies available to license and CRADA (Cooperative Research and Development Agreement) openings. Mention one only when it strongly aligns with a topic (same technology and mission): name it in approach as a way to bring in federal lab technology, and add "confirm the CRADA or license terms with the lab" to gaps. Otherwise ignore them.
 - If an opportunity's agencySite says the posting agency archived it, closed it or doesn't list it, say so in its gaps and point to the newer version when one is named.
 - For a specific opportunity, its noticeText (the NOFO, solicitation or call) and submissionRules are the requirements and outrank its summary. Fit each topic to the topic areas, eligibility, required content, limits and evaluation criteria they state (reviewCriteria and requiredSections help too); quote or closely paraphrase the requirement each topic answers in fundingFit, and give its "vehicle" as the notice's actual submission path and format. If noticeText is null, say in gaps that the full notice wasn't read and the topic must be checked against it.
 - If a funding sponsor lists proposalRequirements, base "vehicle" on its earliest stage (for example its initial submission) and make sure the topic gives enough to fill each required section; put any section the partners can't yet support in gaps.
@@ -5176,7 +5279,7 @@ Rules:
 
 Inputs:
 <<<
-${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSponsors: inp.sources, opportunities: inp.opportunities }).slice(0, 60000)}
+${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSponsors: inp.sources, opportunities: inp.opportunities, licensingAndCrada: inp.cradas.length ? inp.cradas : undefined }).slice(0, 60000)}
 >>>`;
     try {
       const r = await sample.json(prompt, { modelTier: "default" });
@@ -6060,7 +6163,8 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
       const prevSrc = editing.source && editing.source !== "new" ? S.sources[editing.source] || {} : {};
       coll = "sources"; body = { ...prevSrc, name, category: val("s-category"), api: val("s-api-avail"), url, apiUrl, credential: credential.toUpperCase(), status: val("s-status"),
         parentAgency: val("s-agency"), mechanisms: val("s-mech").slice(0, 1000), apiDetails: val("s-apidetails").slice(0, 1000), focusAreas: val("s-focus").slice(0, 2000),
-        unsolicited: val("s-unsol").slice(0, 2000), cadence: val("s-cadence").slice(0, 200), notes: val("s-notes").slice(0, 2000) };
+        unsolicited: val("s-unsol").slice(0, 2000), cadence: val("s-cadence").slice(0, 200), notes: val("s-notes").slice(0, 2000),
+        access: val("s-access") || "Public (no login)", accessNote: val("s-accnote").slice(0, 300) };
       delete body.id; delete body.type; delete body.updatedAt; delete body.updatedBy;
     } else if (kind === "partner") {
       const name = val("p-name"), url = val("p-url");
@@ -6288,6 +6392,10 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     if (ds.fddismiss) return applyForgeDoc(ds.fddismiss, true);
     if (ds.fdredo) return analyzeForgeDoc(ds.fdredo);
     if (ds.fddel) return removeForgeDoc(ds.fddel);
+    if (ds.planrev) { togglePlanReview(ds.planrev, Number(ds.idx)); return; }
+    if (ds.planopen) { e.preventDefault(); const d = document.querySelector(`#plans-${CSS.escape(ds.planopen)} details`); if (d) { d.open = true; PLAN_OPEN.add(d.dataset.plandet); d.scrollIntoView({ block: "center", behavior: "smooth" }); } return; }
+    if (ds.accfilter) { sf.status = sf.status === "@access" ? "" : "@access"; render(); return; }
+    if (ds.srcjump) { e.preventDefault(); if (sf.status && sf.status !== "@access") sf.status = ""; sf.q = ""; sf.cat = ""; sf.api = ""; render(); document.getElementById("src-" + ds.srcjump)?.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
     if (ds.reqadd) { sreq.id = ds.reqadd; sreq.idx = -1; render(); document.getElementById("rq-outline")?.focus(); return; }
     if (ds.reqedit) { sreq.id = ds.reqedit; sreq.idx = Number(ds.idx); render(); document.getElementById("rq-outline")?.focus(); return; }
     if (ds.reqcancel) { sreq.id = null; sreq.idx = null; dirty = false; return render(); }
@@ -6390,7 +6498,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     if (box) box.innerHTML = (draftMembers[k] || []).map((id) => personHtml(id, canWrite)).join("") || `<span class="help">No one yet.</span>`;
   }
   // Remember whether the add-partner panel is open, so a live update doesn't fold it shut.
-  app.addEventListener("toggle", (e) => { if (e.target.dataset?.cmdet) { if (e.target.open) CM.open.add(e.target.dataset.cmdet); else CM.open.delete(e.target.dataset.cmdet); } if (e.target.id === "pform") pform.open = e.target.open; if (e.target.id === "consdetails") consClosed = !e.target.open; }, true);
+  app.addEventListener("toggle", (e) => { if (e.target.dataset?.plandet) { if (e.target.open) PLAN_OPEN.add(e.target.dataset.plandet); else PLAN_OPEN.delete(e.target.dataset.plandet); } if (e.target.dataset?.cmdet) { if (e.target.open) CM.open.add(e.target.dataset.cmdet); else CM.open.delete(e.target.dataset.cmdet); } if (e.target.id === "pform") pform.open = e.target.open; if (e.target.id === "consdetails") consClosed = !e.target.open; }, true);
   app.addEventListener("keydown", (e) => {
     const sb = e.target.closest?.(".stars button[data-rate]");
     if (sb && !sb.disabled) {   // star ratings: arrows move, 1-5 set, Delete/Backspace/0 clear (DESIGN.md 4.1)
@@ -6605,6 +6713,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     Object.values(S.history).forEach((h) => h.by && ids.add(h.by));
     Object.values(S.staff).forEach((x) => x.userId && ids.add(x.userId));
     Object.keys(S.ratings).forEach((uid) => ids.add(uid));
+    Object.values(S.sources).forEach((x) => (x.strategicPlans || []).forEach((p) => Object.keys(p.reviews || {}).forEach((uid) => ids.add(uid))));
     if (S.profile.main?.updatedBy) ids.add(S.profile.main.updatedBy);
     if (S.settings.scanRequest?.requestedBy) ids.add(S.settings.scanRequest.requestedBy);
     Object.values(S.comments).forEach((c) => c.by && ids.add(c.by));

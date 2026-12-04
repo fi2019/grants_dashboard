@@ -13,8 +13,9 @@ out = sys.argv[2] if len(sys.argv) > 2 else "hosted"
 db = json.load(open(src))
 os.makedirs(out, exist_ok=True)
 import datetime
+PREFIX = {"grants.gov": "gg-", "dhs-apfs": "dhs-", "doe-exchange": "dx-", "doe-sc": "sc-", "energywerx": "ew-"}
 def page_id(store_id, source):
-    return ("gg-" if source == "grants.gov" else source.split("-")[0] + "-") + store_id.split(":", 1)[1]
+    return PREFIX.get(source, source.split("-")[0] + "-") + store_id.split(":", 1)[1]
 now = datetime.datetime.now(datetime.timezone.utc)
 def is_open(o):
     c = o.get("closeDate")

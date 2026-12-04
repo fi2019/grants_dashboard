@@ -1,6 +1,6 @@
 # Forge UI: design and interaction standard
 
-**Version 1.2 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
+**Version 1.3 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
 
 The kit:
 
@@ -176,6 +176,12 @@ For apps that scan sources or import records:
 - **Post comment** button; Ctrl/⌘+Enter posts. Authors can edit (Esc cancels) and delete their own (two-step delete, 4.5); nobody edits someone else's. Posting and deleting are recorded in History.
 - An unposted comment survives redraws and moving between pages, and the browser warns before closing the tab with one. Typing in a comment never counts as an unsaved form change (4.4).
 
+### 4.16 Sources that need access, and reference documents
+- Give every source an **Access** value: Public, API key needed, Login or account needed, Membership needed, Blocks automated reads, or Access set up, plus a one-line note of what it takes. Never store the key itself (key names only).
+- Show a **"Needs a key, login or membership"** panel above the source list (icon, kind, name, what's needed, a link to sign in) with a **Show only these** button, and the same as a filter. Fixing one means setting Access to "Access set up". Show the access kind as a small tag on each card; the scan never works around a site that refuses it.
+- **Priority sources** rank above others: their records get a labeled score boost ("Posted on … (priority source)") and win when the same record is found in two places.
+- **Reference documents** (for example a sponsor's strategic plan) attach to the source: a 📑 icon on the source (ringed until you've reviewed them) and on its records, a card with the document link, a summary and stated priorities marked as drawn by Claude, Claude's relevance judgment labeled as judgment with a confidence, and **Mark reviewed** per person. AI suggestions use them and cite them.
+
 ## 5. Accessibility and quality bar
 - Text contrast at least 4.5:1 in both themes; status is never color-alone (always text or an icon too).
 - Every control is reachable by keyboard with a visible orange focus ring; icon-only buttons have `aria-label`s; ratings are a radio group.
@@ -194,6 +200,7 @@ For apps that scan sources or import records:
 
 ## Changes
 
+- **1.3 (Dec 2026):** sources that need access, priority sources, and reference documents such as strategic plans (4.16).
 - **1.2 (Dec 2026):** comments on records (4.15); confirming records with the original publisher (4.14); matching components.
 - **1.1 (Dec 2026):** what counts as unsaved and the leave-without-saving popup (4.4); options add instead of replace, feedback on the user's own text (4.8); Schedules and automation page (4.11); step-by-step workflows (4.12); templates built from documents (4.13); records found or imported automatically (4.14); matching components. Confirmed that a comma always adds a tag (4.2), with saved entries kept whole.
 - **1.0 (Nov 2026):** first version.

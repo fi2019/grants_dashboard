@@ -38,7 +38,7 @@ export interface ManualMatch {
 }
 
 const DAY = 86_400_000;
-const LISTS_ONLY_OPEN = new Set<string>(["doe-exchange", "doe-sc"]);
+const LISTS_ONLY_OPEN = new Set<string>(["doe-exchange", "doe-sc", "energywerx"]);
 const isStillOpen = (o: Opportunity, now: number) => (o.status === "posted" || o.status === "forecasted" || o.status === "unknown") && (!o.closeDate || Date.parse(o.closeDate) >= now - DAY);
 
 function dupRecordOf(o: Opportunity): DupRecord {
@@ -156,7 +156,7 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanLog> {
     o.noticeCheckedAt = startedAt;
     errors.push(...r.errors.slice(0, 3).map((e) => `notice ${o.id}: ${e}`));
   };
-  const toRead = [...accepted].sort((a, b) => (b.screening?.preScore ?? 0) - (a.screening?.preScore ?? 0)).slice(0, maxNoticeLookups);
+  const toRead = [...accepted].filter((o) => !(o.noticeText && o.noticeCheckedAt)).sort((a, b) => (b.screening?.preScore ?? 0) - (a.screening?.preScore ?? 0)).slice(0, maxNoticeLookups);
   for (const o of toRead) {
     log(`Reading the notice for: ${o.title}`);
     try { await lookup(o); } catch (e) { errors.push(`notice ${o.id}: ${(e as Error).message}`); }
@@ -199,6 +199,7 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanLog> {
       if ((hit.closeDate ?? "").slice(0, 16) !== (o.closeDate ?? "").slice(0, 16)) what.push(`Deadline: ${o.closeDate?.slice(0, 10) ?? "blank"} → ${hit.closeDate?.slice(0, 10) ?? "blank"}`);
       if ((hit.description ?? "") !== (o.description ?? "")) what.push("Description changed");
       Object.assign(o, { title: hit.title, description: hit.description, closeDate: hit.closeDate, sourceUrl: hit.sourceUrl, sourceRevision: hit.sourceRevision, fetchedAt: startedAt });
+      if (hit.noticeText) { o.noticeText = hit.noticeText; o.documents = hit.documents; o.noticeCheckedAt = startedAt; }
       if (what.length) { addChange(o, what.join("; "), startedAt); changed++; if (o.evaluation) o.reevaluate = what.join("; ").slice(0, 300); }
       touched.set(o.id, o);
     }

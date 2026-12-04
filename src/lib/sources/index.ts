@@ -1,6 +1,7 @@
 import { fetchDhsForecast } from "./dhs-apfs";
 import { fetchDoeExchange } from "./doe-exchange";
 import { fetchDoeScience } from "./doe-science";
+import { fetchEnergyWerx } from "./energywerx";
 import { fetchDetails, fetchGrantsGov } from "./grants-gov";
 import type { SourceConnector } from "./types";
 
@@ -9,6 +10,7 @@ import type { SourceConnector } from "./types";
 export const CONNECTORS: SourceConnector[] = [
   { id: "doe-exchange", label: "DOE eXCHANGE", fetch: fetchDoeExchange },
   { id: "doe-sc", label: "DOE Office of Science", fetch: fetchDoeScience },
+  { id: "energywerx", label: "EnergyWerx", fetch: fetchEnergyWerx },
   { id: "grants.gov", label: "Grants.gov", fetch: fetchGrantsGov, details: fetchDetails },
   { id: "dhs-apfs", label: "DHS acquisition forecast", fetch: fetchDhsForecast },
 ];

@@ -84,3 +84,26 @@ describe("DOE Office of Science", () => {
     expect(scDate("10/8/2026")).toBe("2026-10-09T03:59:00.000Z");
   });
 });
+
+import { ewDeadline, ewOpportunity, parseEwDetail, parseEwList } from "../src/lib/sources/energywerx";
+describe("EnergyWerx", () => {
+  const card = (title: string, href: string, day: string, month: string, year: string) => `<div role="listitem" class="w-dyn-item"><div class="opps-panel"><div class="deadline-heading">Deadline</div><div class="home-event-featured-date">${day}</div><div>${month}</div><div class="deadline-time-wrapper"><div class="deadline-time">3:00 pm</div><div class="deadline-time">ET</div></div><div class="home-event-featured-year-label">${year}</div><h3 class="home-event-featured-heading">${title}</h3><a href="${href}" class="x">More Info</a></div></div>`;
+  const html = `<h2>Current <span>Opportunities</span></h2>${card("Voucher Opportunity 12 - Grid (Recipients)", "/doe-opportunities/vo-12", "09", "February", "2027")}
+    <h2>Upcoming Opportunities</h2>${card("Technical Assistance for Affordable Buildings", "/doe-opportunities/ta", "", "", "")}
+    <h2>Past Opportunities</h2>${card("Old", "/opportunities/old", "30", "October", "2026")}`;
+  it("reads current, upcoming and past cards", () => {
+    const cs = parseEwList(html);
+    expect(cs.map((c) => c.section)).toEqual(["current", "upcoming", "past"]);
+    expect(cs[0].deadline).toBe("2027-02-09T20:00:00.000Z");
+    expect(cs[0].url).toBe("https://www.energywerx.org/doe-opportunities/vo-12");
+    expect(cs[1].deadline).toBe(null);
+  });
+  it("reads an opportunity page and makes a listing", () => {
+    const d = parseEwDetail(`<div class="event-rich w-richtext"><p>Connects grid developers with test facilities.</p></div><a href="https://cdn.prod.website-files.com/a/b_Program%20Rules%20-%20VO12.pdf">Program Rules</a>`);
+    const o = ewOpportunity(parseEwList(html)[0], d, "2026-12-04T00:00:00Z");
+    expect(o.id).toBe("energywerx:vo-12");
+    expect(o.description).toContain("test facilities");
+    expect(o.noticeHints?.attachments[0].name).toBe("Program Rules");
+    expect(ewDeadline("1", "Foo", "", "2027")).toBe(null);
+  });
+});
