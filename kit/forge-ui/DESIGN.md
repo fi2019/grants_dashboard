@@ -188,6 +188,8 @@ For apps that scan sources or import records:
 - **Working area**: status uses the same stages as the pipeline (a linked item shares its record's stage, and changing it moves the record), plus Archived; priority High/Medium/Low; a lead picked from staff; a serial tracking number (PREFIX-year-serial) given when the item starts and shown read-only; name; short description; links to the record and sponsor via search pickers; a document-folder URL that becomes an **Open ↗** link. Fields save on change.
 - **Fact box**: the linked record's identifying number (with **Copy**), agency, deadline and links; a prompt to link one when there is none.
 - One list for all kinds, with tabs per kind and counts; new kinds (types) are added from the same page.
+- Right column, top to bottom: a **Download** panel (a PDF of the deliverable itself, and a PDF of the whole workspace without comments), the fact box, then comments.
+- Two types that do the same job are one type: keep one name, keep the rules documents both used, and move existing items over without losing their text (show the old text until it's placed, with a Claude step that fills only empty boxes).
 
 ## 5. Accessibility and quality bar
 - Text contrast at least 4.5:1 in both themes; status is never color-alone (always text or an icon too).
