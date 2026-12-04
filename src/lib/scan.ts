@@ -120,7 +120,7 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanLog> {
   let duplicatesLinked = 0;
   const linkDuplicate = (o: Opportunity, m: DupMatch) => {
     duplicatesLinked++;
-    const also: AlsoListed = { source: o.source, id: o.id, url: o.sourceUrl, number: o.number, title: o.title, reason: m.reason, seenAt: startedAt };
+    const also: AlsoListed = { source: o.source, id: o.id, url: o.sourceUrl, number: o.number, title: o.title, agency: o.agency, reason: m.reason, seenAt: startedAt };
     if (m.kind === "manual") {
       manualMatches.push({ manualId: m.id, reason: m.reason, listing: { id: o.id, source: o.source, sourceUrl: o.sourceUrl, number: o.number, title: o.title, agency: o.agency, closeDate: o.closeDate,
         awardFloor: o.awardFloor, awardCeiling: o.awardCeiling, documents: o.documents ?? [], noticeExcerpt: o.noticeText?.slice(0, 20000) ?? null } });

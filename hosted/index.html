@@ -2262,12 +2262,14 @@ ${String(text).slice(0, SEND_CHARS)}
     if (PLAN_SRC === S.sources && PLAN_IDX) return PLAN_IDX;
     PLAN_SRC = S.sources;
     PLAN_IDX = sorted(S.sources).flatMap((src) => (src.strategicPlans || []).map((plan, i) => ({ src, plan, i,
-      res: (plan.match || []).filter(Boolean).map((m) => new RegExp(String(m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i")) })));
+      // Short all-caps names (OE, SC, CISA) match as whole words with their case; longer names match anywhere, any case.
+      res: (plan.match || []).filter(Boolean).map((m) => { const t = String(m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return /^[A-Z&-]{2,6}$/.test(String(m)) ? new RegExp(`\\b${t}\\b`) : new RegExp(t, "i"); }) })));
     return PLAN_IDX;
   }
   /** Plans whose sponsor matches an opportunity: by office name in its agency or title, else by agency code. */
   function plansFor(o) {
-    const hay = `${o.agency || ""} ${o.title || ""}`, code = String(o.agencyCode || "").toUpperCase();
+    // The office is often named only in the opening of the description ("The Office of Electricity (OE) …").
+    const hay = `${o.agency || ""} ${(o.alsoListedAt || []).map((a) => a.agency || "").join(" ")} ${o.title || ""} ${String(o.description || "").slice(0, 500)}`, code = String(o.agencyCode || "").toUpperCase();
     const hits = planIndex().filter((x) => x.res.length ? x.res.some((r) => r.test(hay)) : (x.plan.agencyCodes || []).some((c) => code.startsWith(String(c).toUpperCase())));
     // An office's own plan beats its department's: drop department-wide plans when an office plan matched.
     const office = hits.filter((x) => x.res.length);
@@ -2287,7 +2289,7 @@ ${String(text).slice(0, SEND_CHARS)}
       <div class="planbody">${plan.summary ? `<p>${esc(plan.summary)}</p>` : ""}
         ${(plan.priorities || []).length ? `<div class="stlbl">Stated priorities</div><ul>${plan.priorities.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
         ${plan.relevance ? `<p class="note"><b>Why it matters to Forge (Claude's judgment${plan.confidence ? `, ${esc(plan.confidence)} confidence` : ""}):</b> ${esc(plan.relevance)}</p>` : ""}
-        <div class="btns">${safeUrl(plan.url) ? `<a class="btn" href="${esc(plan.url)}" target="_blank" rel="noopener">Read the ${plan.kind === "pdf" ? "PDF" : "document"} ↗</a>` : ""}${safeUrl(plan.landingUrl) && plan.landingUrl !== plan.url ? `<a class="btn-ghost" href="${esc(plan.landingUrl)}" target="_blank" rel="noopener">Announcement ↗</a>` : ""}
+        <div class="btns" style="align-items:center">${safeUrl(plan.url) ? `<a href="${esc(plan.url)}" target="_blank" rel="noopener"><b>Read the ${plan.kind === "pdf" ? "PDF" : "document"} ↗</b></a>` : ""}${safeUrl(plan.landingUrl) && plan.landingUrl !== plan.url ? `<a href="${esc(plan.landingUrl)}" target="_blank" rel="noopener">Announcement ↗</a>` : ""}
           <button type="button" class="btn-ghost" data-planrev="${esc(src.id)}" data-idx="${i}" ${ro()}>${mine ? "✓ You reviewed it · undo" : "Mark reviewed"}</button>
           ${revs.length ? `<span class="note">Reviewed by ${revs.map(([uid, r]) => esc(uid === me ? "you" : (names[uid] || r.name || "a teammate"))).join(", ")}</span>` : ""}</div>
         <p class="help">Summary and priorities were drawn from the document by Claude${plan.addedAt ? ` on ${fmtDate(plan.addedAt)}` : ""}; read the document before relying on them.</p></div></details>`;

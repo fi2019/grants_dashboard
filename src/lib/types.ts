@@ -221,6 +221,8 @@ export interface AlsoListed {
   url: string | null;
   number: string | null;
   title: string;
+  /** The posting office as that source names it (DOE eXCHANGE names the office; Grants.gov often only the contracting site). */
+  agency?: string | null;
   reason: string;
   seenAt: string;
 }
