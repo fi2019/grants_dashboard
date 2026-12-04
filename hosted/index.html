@@ -1101,6 +1101,10 @@ th .dtsort.on .dtarrow { opacity: 1 }
 .mcoptb { display: grid; gap: 1px; min-width: 0 } .mcoptb b { overflow-wrap: anywhere } .mcscope { color: var(--info) }
 .mccover { margin-top: 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2) } .mcscopesel { display: grid; gap: 4px; max-width: 420px; font-size: 13px; font-weight: 600 } .mcscopesel select { font-weight: 400 }
 .mccols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 10px } .mclist { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 3px; font-size: 14px }
+.mcstages { margin-top: 10px; display: grid; gap: 4px } .mcstagebtns { display: flex; flex-wrap: wrap; gap: 6px }
+.mcstage { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer } .mcstage .n { color: var(--muted); font-size: 12px; margin-left: 2px }
+.mcstage.on { background: var(--info-bg); border-color: var(--link); color: var(--info); font-weight: 600 } .mcstage:disabled { cursor: default }
+.mcpicklist { list-style: none; padding-left: 0 } .mcpicklist li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start } .mcpicklist input { width: auto; margin: 3px 0 0 } .mcpicklist li.off a { color: var(--muted); text-decoration: line-through }
 .mcrec { margin-top: 14px } .mcrec > summary { cursor: pointer; padding: 4px 0 } .mcauto { align-self: end; display: flex; gap: 8px; align-items: center } .mcauto input { width: auto }
 .mcgroups label.tycheck { display: flex; gap: 6px; align-items: baseline; font-size: 14px }
 .mcgroups label.tycheck input { width: auto }
@@ -6226,7 +6230,7 @@ ${JSON.stringify({ partners: inp.partners, consortia: inp.consortia, fundingSpon
       <p>The <b>Settings</b> button (bottom left) has tabs: <b>General</b> (appearance, holiday themes, background jobs), <b>Staff and permissions</b>, <b>Categories</b>, <b>Schedules and automation</b>, <b>Submission types</b> and <b>Personas and voices</b>.</p>
       <ul><li><b>Permissions.</b> Each staff member linked to a sign-in can have View, Edit, Review and Approve. Review lets them mark a submission reviewed; Approve lets them approve it, move it to Submitted, and change permissions and schedules. Someone with no permissions set can do everything, and the page owner always can. These decide what the page lets each person do; who can open the page at all is set by sharing it.</li>
       <li><b>Schedules.</b> Change the daily scan's days and time, the worker's days and hours, and how much the worker does each run. The research worker applies schedule changes at its next hourly run (the page owner can use Apply now).</li>
-      <li><b>Message Center.</b> Pick who a message goes to from consortia, your own groups, Forge staff and submission teams. Each card shows how many people it reaches and what it covers. The groups also set the content: under <b>What it covers</b> you see the submissions and pipeline opportunities those groups are part of (on the team, on the opportunity's team, or marked interested; a person counts for their organization's work), and Claude writes only about those. A message only to Forge staff can cover all of Forge's work instead.</li>
+      <li><b>Message Center.</b> Pick who a message goes to from consortia, your own groups, Forge staff and submission teams. Each card shows how many people it reaches and what it covers. The groups also set the content: under <b>What it covers</b> you see the submissions and pipeline opportunities those groups are part of (on the team, on the opportunity's team, or marked interested; a person counts for their organization's work), and Claude writes only about those. A message only to Forge staff can cover all of Forge's work instead. Narrow any message to one or more pipeline stages with the stage buttons, and untick a submission or opportunity to leave it out.</li>
       <li><b>Personas and voices.</b> A persona is who the writing speaks as; a voice is how it sounds. Link either to submission types, the Message Center or Reports, or pick one on a submission (Working area) or a message. Claude follows them for style only, never facts.</li></ul>`],
     ["sponsors", "Funding sponsors", `
       <ul>
@@ -6638,7 +6642,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     const upcoming = subs.filter((x) => !["submitted", "awarded", "not_awarded", "declined", "archived"].includes(gateOf(x))).map((x) => ({ x, o: oppOf(x) }))
       .filter(({ o }) => o?.closeDate && o.closeDate >= period.end && Date.parse(o.closeDate) - Date.parse(period.end) < 60 * 86400000).map(({ x, o }) => ({ tracking: x.trackNo, title: x.title, deadline: fmtDate(o.closeDate) }));
     // Pipeline: the opportunities in scope (or, unscoped, the ones Forge is actively pursuing), with stage, deadline, team and interest.
-    const pipe = OPPS.filter((o) => oppOk ? oppOk.has(o.id) : ["internal_review", "go", "drafting", "submitted"].includes(stageOf(o))).slice(0, 40).map((o) => { const t = teamFor(o), d = S.decisions[o.id] || {};
+    const pipe = OPPS.filter((o) => oppOk ? oppOk.has(o.id) : MSG_ACTIVE.includes(stageOf(o))).slice(0, 40).map((o) => { const t = teamFor(o), d = S.decisions[o.id] || {};
       return { title: o.title, agency: o.agency || "", number: o.number || "", stage: LABEL[stageOf(o)] || stageOf(o), deadline: o.closeDate ? fmtDate(o.closeDate) : o.manual?.closeNote || "",
         team: [...(t.consortia || []).map((c) => S.consortia[c]?.name + " consortium"), ...(t.partners || []).map(partnerLabel)].filter(Boolean).slice(0, 12),
         interested: Object.entries(d.interest || {}).filter(([, v]) => v === "interested").map(([k]) => intLabel(k)).slice(0, 12),
@@ -6709,6 +6713,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     return dedupeRecipients(out);
   }
   const groupSubIds = (g) => Object.entries(S.submissions).filter(([, x]) => subInReach(x, groupReach(g))).map(([id]) => id);
+  const MSG_ACTIVE = ["internal_review", "go", "drafting", "submitted"];   // the pipeline a staff-wide message covers by default
   // Everyone a message goes to: all chosen groups together, each person once.
   // What it covers: only the submissions and pipeline opportunities the chosen groups are part of. A message only to
   // Forge staff can instead cover all of Forge's work (scope "all").
@@ -6718,12 +6723,19 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     const internal = gs.length > 0 && gs.every((g) => g.audience === "internal");
     const scopes = gs.map((g) => g.scope()).filter(Boolean);
     const scope = internal && (m.scope === "all" || !scopes.length) ? "all" : "group";
-    const subIds = scope === "all" ? null : [...new Set(scopes.flatMap((z) => [...z.subIds]))], oppIds = scope === "all" ? null : [...new Set(scopes.flatMap((z) => [...z.oppIds]))];
-    return { groups: gs, rec, internal, scope, subIds, oppIds, withEmail: rec.filter(emailOf) };
+    let subIds = scope === "all" ? null : [...new Set(scopes.flatMap((z) => [...z.subIds]))], oppIds = scope === "all" ? null : [...new Set(scopes.flatMap((z) => [...z.oppIds]))];
+    // The team's own narrowing: pipeline stages to include (m.stages) and items left out (m.exclude: "s:<subId>", "o:<oppId>").
+    const stages = (m.stages || []).filter((g) => GATES.includes(g)), ex = new Set(m.exclude || []), pool = { subIds, oppIds };
+    if (stages.length || ex.size) {
+      if (!subIds) { subIds = Object.keys(S.submissions).filter((id) => gateOf(S.submissions[id]) !== "archived"); oppIds = OPPS.filter((o) => stages.length ? true : MSG_ACTIVE.includes(stageOf(o))).map((o) => o.id); }
+      subIds = subIds.filter((id) => S.submissions[id] && (!stages.length || stages.includes(gateOf(S.submissions[id]))) && !ex.has("s:" + id));
+      oppIds = oppIds.filter((id) => { const o = OPPS.find((z) => z.id === id); return o && (!stages.length || stages.includes(stageOf(o))) && !ex.has("o:" + id); });
+    }
+    return { groups: gs, rec, internal, scope, subIds, oppIds, pool, stages, exclude: ex, withEmail: rec.filter(emailOf) };
   }
   const emailList = (rec) => [...new Set(rec.map(emailOf).filter(Boolean))];
   const msgPeriod = (m) => { const ps = periodList(PERIOD_TYPES[m.periodType] ? m.periodType : "month", 12); return ps.find((p) => p.key === m.periodKey) || ps[1] || ps[0]; };
-  const msgSig = (m) => JSON.stringify([[...(m.groups || [])].sort(), m.periodType, msgPeriod(m).key, m.instructions || "", m.personaId || "", m.voiceId || "", m.scope || ""]);
+  const msgSig = (m) => JSON.stringify([[...(m.groups || [])].sort(), m.periodType, msgPeriod(m).key, m.instructions || "", m.personaId || "", m.voiceId || "", m.scope || "", [...(m.stages || [])].sort(), [...(m.exclude || [])].sort()]);
   async function msgDraft(cid, tweak) {
     const cp = S.campaigns[cid]; if (!cp || !db || !canWrite) return;
     const a = msgAudience(cp); if (!a.groups.length) return mcStatus("Pick at least one group under To.", true);
@@ -7175,16 +7187,25 @@ Announcement excerpt: ${notice ? String(notice.excerpt || "").slice(0, 12000) : 
   // What a message will cover: the submissions and pipeline opportunities the chosen groups are part of.
   function coverHtml(m, a) {
     if (!a.groups.length) return "";
-    const subs = a.subIds ? a.subIds.map((id) => ({ id, ...S.submissions[id] })).filter((x) => x.title) : null, opps = a.oppIds ? a.oppIds.map((id) => OPPS.find((o) => o.id === id)).filter(Boolean) : null;
-    const pick = a.internal ? `<label class="mcscopesel">What it covers<select id="mc-scope" ${ro()}><option value="group" ${a.scope === "group" ? "selected" : ""}>Only the work these groups are part of</option><option value="all" ${a.scope === "all" ? "selected" : ""}>All of Forge's work (staff only)</option></select></label>`
+    const pick = a.internal ? `<label class="mcscopesel">Whose work<select id="mc-scope" ${ro()}><option value="group" ${a.scope === "group" ? "selected" : ""}>Only the work these groups are part of</option><option value="all" ${a.scope === "all" ? "selected" : ""}>All of Forge's work (staff only)</option></select></label>`
       : `<p class="note">Someone outside Forge is on this message, so it covers only the work these groups are part of.</p>`;
-    if (!subs) return `<div class="mccover">${pick}<p class="note">Claude can draw on every submission and the active pipeline.</p></div>`;
-    const sl = subs.slice(0, 30).map((x) => `<li><a href="${subLink(x.id)}">${esc(x.trackNo ? x.trackNo + " " : "")}${esc(short(x.title, 80))}</a> ${gatePill(gateOf(x))}</li>`).join("");
-    const ol = opps.slice(0, 30).map((o) => `<li><a href="#opp-${esc(o.id)}">${esc(short(o.title, 80))}</a> ${pill(stageOf(o))}</li>`).join("");
-    return `<div class="mccover">${pick}<div class="mccols"><div><span class="hdlbl">Submissions (${subs.length})</span>${subs.length ? `<ul class="mclist">${sl}</ul>${subs.length > 30 ? `<p class="note">and ${subs.length - 30} more</p>` : ""}` : `<p class="note">None.</p>`}</div>
-      <div><span class="hdlbl">Pipeline (${opps.length})</span>${opps.length ? `<ul class="mclist">${ol}</ul>${opps.length > 30 ? `<p class="note">and ${opps.length - 30} more</p>` : ""}` : `<p class="note">None.</p>`}</div></div>
-      <p class="help">Claude writes only about these. A group is part of a submission when it's on the team, and part of a pipeline opportunity when it's on the opportunity's team, on a submission for it, or marked interested.</p></div>`;
+    // The pool before the team's narrowing: the groups' work, or (staff-wide) every submission and the active pipeline.
+    const poolSubs = (a.pool.subIds || Object.keys(S.submissions).filter((id) => gateOf(S.submissions[id]) !== "archived")).map((id) => ({ id, ...S.submissions[id] })).filter((x) => x.title);
+    const poolOpps = a.pool.oppIds ? a.pool.oppIds.map((id) => OPPS.find((o) => o.id === id)).filter(Boolean) : OPPS.filter((o) => a.stages.length ? a.stages.includes(stageOf(o)) : MSG_ACTIVE.includes(stageOf(o)));
+    const cnt = {}; for (const x of poolSubs) cnt[gateOf(x)] = (cnt[gateOf(x)] || 0) + 1; for (const o of (a.pool.oppIds ? poolOpps : OPPS)) cnt[stageOf(o)] = (cnt[stageOf(o)] || 0) + 1;
+    const stageBtns = GATES.filter((g) => cnt[g] || a.stages.includes(g)).map((g) => `<button type="button" class="mcstage${a.stages.includes(g) ? " on" : ""}" data-mcstage="${g}" aria-pressed="${a.stages.includes(g)}" ${ro()}>${esc(gateLabel(g))} <span class="n">${cnt[g] || 0}</span></button>`).join("");
+    const inStage = (g) => !a.stages.length || a.stages.includes(g);
+    const subs = poolSubs.filter((x) => inStage(gateOf(x))), opps = poolOpps.filter((o) => inStage(stageOf(o)));
+    const on = (k) => !a.exclude.has(k), nS = subs.filter((x) => on("s:" + x.id)).length, nO = opps.filter((o) => on("o:" + o.id)).length;
+    const row = (k, href, label, pillHtml) => `<li class="${on(k) ? "" : "off"}"><input type="checkbox" data-mcex="${esc(k)}" ${on(k) ? "checked" : ""} aria-label="Include ${esc(label)}" ${ro()}><span><a href="${href}">${esc(label)}</a> ${pillHtml}</span></li>`;
+    const list = (xs, f, n) => xs.length ? `<ul class="mclist mcpicklist">${xs.slice(0, 60).map(f).join("")}</ul>${xs.length > 60 ? `<p class="note">and ${xs.length - 60} more (narrow by stage)</p>` : ""}` : `<p class="note">None${a.stages.length ? " in these stages" : ""}.</p>`;
+    return `<div class="mccover">${pick}
+      <div class="mcstages"><span class="hdlbl">Stages</span><div class="mcstagebtns"><button type="button" class="mcstage${a.stages.length ? "" : " on"}" data-mcstage="" aria-pressed="${!a.stages.length}" ${ro()}>All stages</button>${stageBtns}</div></div>
+      <div class="mccols"><div><span class="hdlbl">Submissions (${nS}${nS !== subs.length ? ` of ${subs.length}` : ""})</span>${list(subs, (x) => row("s:" + x.id, subLink(x.id), `${x.trackNo ? x.trackNo + " " : ""}${short(x.title, 80)}`, gatePill(gateOf(x))))}</div>
+        <div><span class="hdlbl">Pipeline (${nO}${nO !== opps.length ? ` of ${opps.length}` : ""})</span>${list(opps, (o) => row("o:" + o.id, "#opp-" + o.id, short(o.title, 80), pill(stageOf(o))))}</div></div>
+      <p class="help">Claude writes only about the ticked items. Pick one or more stages to narrow it, and untick anything to leave out. ${a.scope === "group" ? "A group is part of a submission when it's on the team, and part of a pipeline opportunity when it's on the opportunity's team, on a submission for it, or marked interested." : ""}${a.stages.length || a.exclude.size ? ` <button type="button" class="linkbtn" data-mcreset="1" ${ro()}>Reset to everything</button>` : ""}</p></div>`;
   }
+
   // Recipients table with an editable email for anyone not on the staff list, plus copy-all.
   function recTable(rec, opts = {}) {
     if (!rec.length) return `<p class="empty">No one yet.</p>`;
@@ -7290,6 +7311,9 @@ Announcement excerpt: ${notice ? String(notice.excerpt || "").slice(0, 12000) : 
         try { await ref.set(body); S.campaigns = { ...S.campaigns, [ref.id]: body }; MC.newOpen = false; MC.open = ref.id; MC.draft = null; logChange({ kind: "message", action: "created the message", targetName: body.name, changes: [] }); mcStatus(""); render(); if (auto) { autoTried.add(ref.id); msgDraft(ref.id); } } catch (err) { mcStatus(errMsg(err), true); } })(); return true; }
     const cid = MC.open, cp = cid && S.campaigns[cid];
     if (ds.mcdraft && cp) { msgDraft(cid); return true; }
+    if (ds.mcstage !== undefined && cp) { const st = new Set(cp.stages || []); if (!ds.mcstage) st.clear(); else if (st.has(ds.mcstage)) st.delete(ds.mcstage); else st.add(ds.mcstage);
+      msgPatch(cid, { stages: GATES.filter((g) => st.has(g)) }).then((ok) => ok && render()); return true; }
+    if (ds.mcreset && cp) { msgPatch(cid, { stages: [], exclude: [] }).then((ok) => ok && render()); return true; }
     if (ds.mctweak && cp) { const tw = val("mc-tweak"); if (!tw) { mcStatus("Say what to change first.", true); return true; } MC.tweak = tw; msgDraft(cid, tw.slice(0, 500)); return true; }
     if (ds.mcblank && cp) { MC.draft = { subject: cp.subject || "", body: cp.body || "" }; render(); document.querySelector("[data-mcbody]")?.focus(); return true; }
     if (ds.mcsave && cp) { const d = MC.draft; if (d) msgPatch(cid, { subject: (d.subject ?? cp.subject ?? "").slice(0, 150), body: (d.body ?? cp.body ?? "").slice(0, 8000), editedAt: new Date().toISOString() }, "edited the message").then((ok) => { if (ok) { MC.draft = null; mcStatus("Saved."); render(); } }); return true; }
@@ -7324,6 +7348,7 @@ Announcement excerpt: ${notice ? String(notice.excerpt || "").slice(0, 12000) : 
     if (t.dataset.mcnewgroup !== undefined) { t.closest(".mcopt")?.classList.toggle("on", t.checked); return true; }
     const cid = MC.open, cp = cid && S.campaigns[cid]; if (!cp) return false;
     const save = (patch, msg) => { msgPatch(cid, patch).then((ok) => { if (ok) { if (msg) mcStatus(msg); render(); } }); return true; };
+    if (t.dataset.mcex !== undefined) { const ex = new Set(cp.exclude || []); if (t.checked) ex.delete(t.dataset.mcex); else ex.add(t.dataset.mcex); return save({ exclude: [...ex].slice(0, 500) }); }
     if (t.dataset.mcgroup !== undefined) { const groups = new Set(cp.groups || []); if (t.checked) groups.add(t.value); else groups.delete(t.value); return save({ groups: [...groups] }); }
     if (t.id === "mc-ptype") { const pt = PERIOD_TYPES[t.value] ? t.value : "month"; return save({ periodType: pt, periodKey: (periodList(pt, 2)[1] || periodList(pt, 1)[0]).key }); }
     if (t.id === "mc-period") return save({ periodKey: t.value });
