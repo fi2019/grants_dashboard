@@ -19,6 +19,7 @@
 import type { AgencyCheck, NoticeDoc, Opportunity } from "../types";
 import { decodeEntities } from "./grants-gov";
 import { condenseNotice } from "./documents";
+import { easternIso, exchangeUrl, htmlToText, loadExchange, teamingFor, teamingUrl, type ExchangeData } from "./doe-exchange";
 
 const UA = "ForgeGrantsScanner/1.0 (+https://www.grants.gov)";
 const TIMEOUT_MS = 40_000;
@@ -36,7 +37,7 @@ const AGENCY_SITES: [RegExp, string, string[]][] = [
   [/^HHS-ACF/, "Administration for Children and Families", ["acf.gov", "acf.hhs.gov"]],
   [/^HHS/, "Department of Health and Human Services", ["hhs.gov"]],
   [/^DOE-ARPAE/, "ARPA-E", ["arpa-e.energy.gov", "arpa-e-foa.energy.gov"]],
-  [/^DOE/, "Department of Energy", ["energy.gov", "eere-exchange.energy.gov", "infrastructure-exchange.energy.gov", "science.osti.gov", "netl.doe.gov", "inl.gov"]],
+  [/^DOE/, "Department of Energy", ["energy.gov", "exchange.energy.gov", "eere-exchange.energy.gov", "infrastructure-exchange.energy.gov", "science.osti.gov", "netl.doe.gov", "inl.gov"]],
   [/^DOD-DARPA/, "DARPA", ["darpa.mil", "sam.gov"]],
   [/^DOD-AFRL|^DOD-AFOSR/, "Air Force Research Laboratory", ["afrl.af.mil", "afresearchlab.com", "sam.gov"]],
   [/^DOD-ONR/, "Office of Naval Research", ["onr.navy.mil", "nre.navy.mil"]],
@@ -79,8 +80,9 @@ export function agencySite(o: Pick<Opportunity, "agencyCode" | "agency">): { nam
 }
 
 /** Which automatic checker applies, if any. */
-export function autoCheckerFor(o: Pick<Opportunity, "agencyCode" | "agency" | "number">): "nsf" | "nih" | null {
+export function autoCheckerFor(o: Pick<Opportunity, "agencyCode" | "agency" | "number">): "nsf" | "nih" | "doe-exchange" | null {
   const site = agencySite(o), n = (o.number || "").trim().toUpperCase();
+  if (/^DOE/.test(o.agencyCode || "") && /^DE-FOA-\d{7}$/.test(n)) return "doe-exchange";
   if (site?.domains[0] === "nsf.gov" && /^(NSF\s*)?\d{2}-\d{3}$/.test(n)) return "nsf";
   if (site?.domains[0] === "grants.nih.gov" && /^(PA|PAR|PAS|RFA|NOT|OTA|FOR)(-[A-Z]{2,3})?-\d{2}-\d{3}$/.test(n)) return "nih";
   return null;
@@ -180,14 +182,43 @@ function base(site: string, agencyName: string, method: string): AgencyCheck {
   return { checkedAt: new Date().toISOString(), by: "scan", method, site, agencyName, url: null, status: "unknown", statusText: "", differences: [], documents: [] };
 }
 
-/** Check one listing automatically (NSF or NIH). Returns null when no automatic checker applies. */
+/**
+ * DOE announcements (DE-FOA numbers) on DOE eXCHANGE, DOE's own funding system: its status (Open, Closed,
+ * Archived), the type (a notice of intent is not yet open), topic deadlines, and any Teaming Partner List.
+ * Announcements not in eXCHANGE (Office of Science uses PAMS; some offices post only on Grants.gov) are "unknown", not missing.
+ */
+export function fromExchange(o: Pick<Opportunity, "number" | "closeDate" | "status">, data: ExchangeData): AgencyCheck & { noticeText?: string | null } {
+  const b = base("exchange.energy.gov", "Department of Energy", "DOE eXCHANGE announcement list");
+  const num = (o.number || "").trim().toUpperCase();
+  const all = data.foas.filter((f) => f.FoaNumber.toUpperCase() === num);
+  // The same number can be on a notice of intent and, later, the NOFO: prefer the NOFO, then the open one.
+  const f = all.sort((a, c) => Number(/Funding Opportunity/i.test(c.FOATypeName ?? "")) - Number(/Funding Opportunity/i.test(a.FOATypeName ?? "")) || Number(c.AnnouncementStatus === "Open") - Number(a.AnnouncementStatus === "Open"))[0];
+  if (!f) return { ...b, status: "unknown", statusText: `${num} isn't in DOE eXCHANGE. Some DOE offices (the Office of Science, through PAMS) post elsewhere; check the office's own page.` };
+  const st = (f.AnnouncementStatus ?? "").toLowerCase(), type = f.FOATypeName ?? "Announcement";
+  const isNoi = /Notice of Intent|Request for Information/i.test(type);
+  const status: AgencyCheck["status"] = st === "archived" ? "archived" : st === "closed" ? "closed" : st === "open" ? (isNoi ? "forecast" : "active") : "unknown";
+  const due = data.topics.filter((t) => t.FoaId === f.FoaId).map((t) => easternIso(t.FullAppSubmissionDeadline)).filter((x): x is string => Boolean(x)).sort().at(-1) ?? null;
+  const differences: string[] = [];
+  if (due && o.closeDate && Math.abs(Date.parse(due) - Date.parse(o.closeDate)) > 2 * 86_400_000) differences.push(`eXCHANGE deadline ${due.slice(0, 10)}; the listing says ${o.closeDate.slice(0, 10)}.`);
+  if (status === "forecast" && o.status === "posted") differences.push(`eXCHANGE has only a ${type.replace(/\s*\(.*\)/, "")} for this number; the full funding opportunity isn't open there yet.`);
+  if ((status === "closed" || status === "archived") && o.status !== "closed") differences.push(`eXCHANGE lists it as ${f.AnnouncementStatus}.`);
+  const teams = teamingFor(data.foas).get(num) ?? [];
+  const docs: NoticeDoc[] = [{ name: `${num} on DOE eXCHANGE`, url: exchangeUrl(f.FoaId), kind: "html", role: "notice", from: "agency", pages: null, chars: 0, fetchedAt: b.checkedAt },
+    ...teams.map((t) => ({ name: `Teaming Partner List: ${t.FoaTitle}`.slice(0, 200), url: teamingUrl(t.FoaId), kind: "html" as const, role: "other" as const, from: "agency" as const, pages: null, chars: 0, fetchedAt: b.checkedAt }))];
+  const text = htmlToText(f.Description);
+  return { ...b, url: exchangeUrl(f.FoaId), status, statusText: `${type} · ${f.AnnouncementStatus} on DOE eXCHANGE${teams.length ? ` · Teaming Partner List open` : ""}.`,
+    deadlineText: due ? `Full applications due ${new Date(due).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "America/New_York" })} ET` : null,
+    differences, documents: docs, noticeText: text.length > 500 ? condenseNotice(text) : null };
+}
+
+/** Check one listing automatically (NSF, NIH, or DOE eXCHANGE). Returns null when no automatic checker applies. */
 export async function autoCheck(o: Opportunity): Promise<(AgencyCheck & { noticeText?: string | null }) | null> {
   const kind = autoCheckerFor(o);
   if (!kind) return null;
-  try { return kind === "nsf" ? await checkNsf(o) : await checkNih(o); }
+  try { return kind === "nsf" ? await checkNsf(o) : kind === "nih" ? await checkNih(o) : fromExchange(o, await loadExchange()); }
   catch (err) {
-    const site = agencySite(o)!;
-    return { ...base(site.domains[0], site.name, kind === "nsf" ? "NSF solicitation page" : "NIH Guide search"), status: "unreachable", statusText: `Could not reach ${site.domains[0]}: ${(err as Error).message}`.slice(0, 300) };
+    const site = agencySite(o)!, where = kind === "doe-exchange" ? "exchange.energy.gov" : site.domains[0];
+    return { ...base(where, site.name, kind === "nsf" ? "NSF solicitation page" : kind === "nih" ? "NIH Guide search" : "DOE eXCHANGE announcement list"), status: "unreachable", statusText: `Could not reach ${where}: ${(err as Error).message}`.slice(0, 300) };
   }
 }
 

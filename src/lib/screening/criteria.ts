@@ -4,7 +4,12 @@ import type { CriterionResult, Opportunity, Screening } from "../types";
 type ScreenInput = Pick<
   Opportunity,
   "title" | "description" | "eligibilityText" | "costSharing" | "closeDate" | "agency"
-> & { noticeText?: string | null };
+> & { noticeText?: string | null; source?: string; alsoListedAt?: { source: string }[] };
+
+/** Sources the team ranks above the rest (DOE's own eXCHANGE system). Listings found there score higher. */
+const PRIORITY_SOURCE: Record<string, { label: string; weight: number }> = {
+  "doe-exchange": { label: "Posted on DOE eXCHANGE (priority source)", weight: 12 },
+};
 
 /**
  * Topic signals from the Forge profile. Weights are a starting point; tune them
@@ -131,6 +136,8 @@ export function screen(o: ScreenInput): Screening {
 
   let score = 20;
   for (const s of signals) score += s.weight;
+  const prio = [o.source, ...(o.alsoListedAt ?? []).map((a) => a.source)].map((x) => (x ? PRIORITY_SOURCE[x] : undefined)).find(Boolean);
+  if (prio) score += prio.weight;
   for (const s of offTopic) score -= s.weight;
   for (const c of criteria) {
     if (c.status === "pass") score += 3;
@@ -147,7 +154,7 @@ export function screen(o: ScreenInput): Screening {
 
   return {
     preScore: Math.max(0, Math.min(100, score)),
-    signals: signals.map((s) => s.label),
+    signals: [...(prio ? [prio.label] : []), ...signals.map((s) => s.label)],
     criteria,
     blockers,
     warnings,

@@ -54,7 +54,8 @@ describe("routing and scheduling", () => {
     expect(autoCheckerFor({ agencyCode: "NSF", agency: "", number: "25-515" })).toBe("nsf");
     expect(autoCheckerFor({ agencyCode: "NSF", agency: "", number: "PD-23-221Y" })).toBe(null);
     expect(autoCheckerFor({ agencyCode: "HHS-NIH11", agency: "", number: "PAR-25-103" })).toBe("nih");
-    expect(autoCheckerFor({ agencyCode: "DOE-GFO", agency: "", number: "DE-FOA-0003662" })).toBe(null);
+    expect(autoCheckerFor({ agencyCode: "DOE-GFO", agency: "", number: "DE-FOA-0003662" })).toBe("doe-exchange");
+    expect(autoCheckerFor({ agencyCode: "DOE-GFO", agency: "", number: "DE-SOL-0001" })).toBe(null);
     expect(agencySite({ agencyCode: "DOC-EDA", agency: "" })?.domains).toContain("eda.gov");
   });
   it("is due when never checked, the listing changed, or the check is old", () => {

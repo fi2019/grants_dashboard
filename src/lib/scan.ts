@@ -38,6 +38,7 @@ export interface ManualMatch {
 }
 
 const DAY = 86_400_000;
+const LISTS_ONLY_OPEN = new Set<string>(["doe-exchange", "doe-sc"]);
 const isStillOpen = (o: Opportunity, now: number) => (o.status === "posted" || o.status === "forecasted" || o.status === "unknown") && (!o.closeDate || Date.parse(o.closeDate) >= now - DAY);
 
 function dupRecordOf(o: Opportunity): DupRecord {
@@ -49,7 +50,7 @@ function dupRecordOf(o: Opportunity): DupRecord {
 function fallbackHints(o: Opportunity): NoticeHints {
   const links = urlsInText(`${o.description ?? ""}\n${o.eligibilityText ?? ""}`);
   // A listing page of its own (not Grants.gov, read through its API, nor the DHS forecast, which is one shared page for every item).
-  if (o.sourceUrl && o.source !== "grants.gov" && o.source !== "dhs-apfs") links.push(o.sourceUrl);
+  if (o.sourceUrl && !["grants.gov", "dhs-apfs", "doe-exchange"].includes(o.source)) links.push(o.sourceUrl);
   return { attachments: [], links: [...new Set(links)] };
 }
 
@@ -188,6 +189,19 @@ export async function runScan(opts: ScanOptions = {}): Promise<ScanLog> {
     const hit = seenNow.get(o.id);
     if (hit && hit.status !== o.status && hit.status !== "unknown") { addChange(o, `Status changed from ${o.status} to ${hit.status}`, startedAt); if (o.evaluation) o.reevaluate = `status changed to ${hit.status}`; o.status = hit.status; touched.set(o.id, o); changed++; }
     if (!hit && o.closeDate && Date.parse(o.closeDate) < nowMs - DAY && o.status !== "closed") { o.status = "closed"; touched.set(o.id, o); closed++; }
+    // Sources that list only what is open (DOE eXCHANGE, Office of Science): gone from today's list = no longer open.
+    if (!hit && LISTS_ONLY_OPEN.has(o.source) && (bySource[o.source] ?? 0) > 0 && o.status !== "closed") {
+      addChange(o, `No longer listed as open on ${connectorFor(o.source)?.label ?? o.source}`, startedAt); o.status = "closed"; touched.set(o.id, o); closed++;
+    }
+    // Their listings carry no revision API, so compare today's copy with the stored one.
+    if (hit && hit !== o && LISTS_ONLY_OPEN.has(o.source) && (hit.sourceRevision ?? "") !== (o.sourceRevision ?? "")) {
+      const what: string[] = [];
+      if ((hit.closeDate ?? "").slice(0, 16) !== (o.closeDate ?? "").slice(0, 16)) what.push(`Deadline: ${o.closeDate?.slice(0, 10) ?? "blank"} → ${hit.closeDate?.slice(0, 10) ?? "blank"}`);
+      if ((hit.description ?? "") !== (o.description ?? "")) what.push("Description changed");
+      Object.assign(o, { title: hit.title, description: hit.description, closeDate: hit.closeDate, sourceUrl: hit.sourceUrl, sourceRevision: hit.sourceRevision, fetchedAt: startedAt });
+      if (what.length) { addChange(o, what.join("; "), startedAt); changed++; if (o.evaluation) o.reevaluate = what.join("; ").slice(0, 300); }
+      touched.set(o.id, o);
+    }
   }
   for (const o of openStored.filter((x) => x.source === "grants.gov").slice(0, maxRefresh)) {
     try {
