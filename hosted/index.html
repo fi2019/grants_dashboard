@@ -422,6 +422,10 @@ pre.outline { white-space: pre-wrap; font: 13px/1.55 var(--font); margin: 8px 0 
 .taginput { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 38px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); cursor: text; position: relative; font-size: 14px; font-weight: 400 }
 .taginput:focus-within { outline: 2px solid var(--accent); outline-offset: 1px }
 .taginput.ro { background: var(--surface-2); cursor: default }
+.iakw { display: grid; gap: 6px } .iakw > label { font-weight: 600 }
+.iakw .taginput .tchip button { opacity: 0; transition: opacity .12s } .iakw .taginput .tchip:hover button, .iakw .taginput .tchip button:focus-visible { opacity: 1 } @media (hover: none) { .iakw .taginput .tchip button { opacity: .75 } }
+.kwsugg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center } .kwsugg .note { margin-right: 2px }
+.kwadd { font: inherit; font-size: 12px; padding: 2px 10px; border: 1px dashed var(--line); border-radius: 999px; background: var(--surface); color: var(--fg); cursor: pointer } .kwadd:hover { border-style: solid; background: var(--surface-2) }
 .taginput input { flex: 1 1 120px; min-width: 80px; border: 0; padding: 4px 2px; background: transparent; outline: none }
 .taginput .tchip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; padding: 1px 4px 1px 8px; border-radius: 4px; background: var(--info-bg); color: var(--info); max-width: 100%; overflow-wrap: anywhere }
 .taginput .tchip button { padding: 0 3px; border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; opacity: .75 }
@@ -4331,6 +4335,36 @@ Opportunity: ${JSON.stringify(o ? { title: o.title, agency: o.agency } : { title
       return n;
     } catch (err) { IA.busy = ""; iaStatus(aiErr(err), true); render(); return -1; }
   }
+  // Keyword ideas for the online form: unclassified Intelligence Community and Department of War terms, most relevant first.
+  const IC_KW_CORE = ["Multi-sensor fusion", "GEOINT", "SIGINT", "MASINT", "HUMINT", "OSINT", "Collection", "Analysis", "All-source analysis", "Multi-INT", "ISR", "Indications and warning", "Anticipatory intelligence", "Situational awareness", "Machine learning", "Artificial intelligence"];
+  const IC_KW = [...IC_KW_CORE, "IMINT", "ELINT", "COMINT", "FISINT", "Publicly available information", "Collection management", "Tradecraft", "Targeting", "Sensemaking", "Decision advantage", "Forecasting", "Geopolitical forecasting", "Technology forecasting", "Foreign technology assessment",
+    "Remote sensing", "Overhead imagery", "Satellite imagery", "Hyperspectral imaging", "Synthetic aperture radar", "LiDAR", "Change detection", "Object detection", "Computer vision", "Signatures", "RF sensing", "Spectrum", "Space domain awareness",
+    "Natural language processing", "Machine translation", "Speech recognition", "Knowledge graphs", "Data analytics", "Data fusion", "Explainable AI", "AI assurance", "Adversarial machine learning", "Human-machine teaming", "Edge computing", "High-performance computing",
+    "Biometrics", "Identity intelligence", "Counterintelligence", "Counterterrorism", "Counterproliferation", "Insider threat", "Deception detection", "Attribution", "Influence operations", "Disinformation", "Social media analysis",
+    "Cybersecurity", "Cyber threat intelligence", "Zero trust", "Secure communications", "Post-quantum cryptography", "Quantum sensing", "Quantum computing", "Microelectronics", "Hardware assurance", "Supply chain risk", "OT/ICS security",
+    "Critical infrastructure", "Energy security", "Grid resilience", "Economic security", "Food security", "Water security", "Climate security", "Environmental intelligence", "Biosurveillance", "Chemical and biological detection",
+    "Autonomy", "Unmanned systems", "Counter-UAS", "C5ISR", "JADC2", "National security", "Intelligence Community", "Department of War"];
+  // Words in a keyword that, when found in the slides, make it relevant (acronyms match whole words; phrases match their longer words).
+  const IC_KW_HINTS = { GEOINT: "geospatial imagery map satellite terrain", SIGINT: "signal signals intercept emitter", MASINT: "sensor sensors signature measurement spectral acoustic seismic", HUMINT: "human source interview informant", OSINT: "open source publicly social media news",
+    IMINT: "imagery image photo", ELINT: "radar emitter electronic", COMINT: "communications intercept", ISR: "surveillance reconnaissance sensor", "Multi-sensor fusion": "sensor sensors fusion fuse integrate integrates integrated", "Multi-INT": "fusion integrate sources", "Data fusion": "fusion integrate integrates",
+    Collection: "collect collection data observations sensing", Analysis: "analysis analytic analytics model modeling", Forecasting: "forecast forecasting predict prediction", "Remote sensing": "satellite remote sensing modis smap landsat", "Water security": "water drought groundwater irrigation hydrology",
+    "Food security": "food crop crops agriculture agricultural", "Environmental intelligence": "environmental climate weather hydrology", "Climate security": "climate drought", "Indications and warning": "warning early alert anticipate", "Anticipatory intelligence": "anticipate forecast predict early" };
+  // Words too common in Forge's slides to show a keyword fits (every deck mentions intelligence and national security).
+  const IC_KW_COMMON = new Set("intelligence security national community department war analysis information assessment threat systems data technology critical management operations computing learning detection secure communications risk supply chain energy insider identity publicly available foreign".split(" "));
+  function iaKwRank(deck) {
+    const text = JSON.stringify([deck.info?.title, deck.entity, deck.overview, deck.diagram, deck.pricing, deck.form?.abstract, deck.form?.vtitle]).toLowerCase(), have = new Set(String(deck.form?.keywords || "").split(/[,;]/).map((t) => t.trim().toLowerCase()).filter(Boolean));
+    const words = new Set(text.match(/[a-z0-9][a-z0-9/-]+/g) || []);
+    return IC_KW.filter((k) => !have.has(k.toLowerCase())).map((k, n) => {
+      const hint = (IC_KW_HINTS[k] || "").split(" ").filter(Boolean), own = k.toLowerCase().split(/[\s/-]+/).filter((w) => w.length > 3 || /^[A-Z]{2,}$/.test(k));
+      const score = (text.includes(k.toLowerCase()) && !IC_KW_COMMON.has(k.toLowerCase()) ? 3 : 0) + [...new Set([...own, ...hint])].filter((w) => words.has(w)).reduce((a, w) => a + (IC_KW_COMMON.has(w) ? 0.15 : 1), 0) + (IC_KW_CORE.includes(k) ? 0.5 : 0) - n / 1000;
+      return { k, score };
+    }).sort((a, b) => b.score - a.score).map((x) => x.k);
+  }
+  function iaKwSuggHtml(deck) {
+    if (!canWrite) return "";
+    const list = iaKwRank(deck).slice(0, 14);
+    return list.length ? `<div class="kwsugg"><span class="note">Suggested for this submission:</span>${list.map((k) => `<button type="button" class="kwadd" data-kwadd="${esc(k)}" ${ro()}>+ ${esc(k)}</button>`).join("")}</div>` : "";
+  }
   // The online submission form [VII.2]: the fields that have limits or choices; the rest come from slide 1.
   function iaFormHtml(deck) {
     const f = deck.form, cnt = (id, v, max) => `<span class="note ${String(v || "").length > max ? "ia-over" : ""}" id="ia-cnt-${id}">${String(v || "").length} / ${max}</span>`;
@@ -4338,7 +4372,9 @@ Opportunity: ${JSON.stringify(o ? { title: o.title, agency: o.agency } : { title
     return `<section class="panel ia-formp"><h2>Submission form</h2><p class="help">The online form filled in when the video is uploaded [VII.2]. Organization name, UEI, address, website and points of contact come from slide 1; TRL from slide 4.</p>
       <div class="ia-formgrid">
         <label class="wide">Video solution title (under 128 characters) ${cnt("vtitle", f.vtitle, 127)}<input data-ia="form.vtitle" value="${esc(f.vtitle)}" ${ro()}></label>
-        <label class="wide">Related keywords (at least five, comma-separated, 255 characters) ${cnt("keywords", f.keywords, 255)}<input data-ia="form.keywords" value="${esc(f.keywords)}" ${ro()}></label>
+        <div class="wide iakw"><label for="ia-kw-in">Related keywords (at least five, 255 characters in all) ${cnt("keywords", f.keywords, 255)}</label>
+          <textarea id="ia-kw" data-ia="form.keywords" data-tags="comma" data-tagsrc="ickw" rows="1" hidden ${ro()}>${esc(f.keywords)}</textarea>
+          <div id="ia-kwsugg">${iaKwSuggHtml(deck)}</div></div>
         <label class="wide">Video solution abstract (1,500 characters; shown to Government buyers, not assessed) ${cnt("abstract", f.abstract, 1500)}<textarea data-ia="form.abstract" rows="6" ${ro()}>${esc(f.abstract)}</textarea></label>
         <label class="wide">Strategic focus area (the predominant one; doesn't affect the assessment)<select data-ia="form.focus" ${ro()}><option value="">Choose</option>${IA_FOCUS.map((v, i) => `<option value="${esc(v)}" ${f.focus === v ? "selected" : ""}>${i + 1}. ${esc(v)}</option>`).join("")}</select></label>
         ${sel("subtype", "Submission type", [["new", "New IARPA SM Submission"], ["resub", "IARPA SM Resubmission (assessed non-awardable before)"]])}
@@ -4535,6 +4571,7 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
   // A resubmission after IARPA feedback is the next version of this submission.
   const iaStartResub = () => newVersion(IA.id);
   function iaRefreshCheck() { const x = S.submissions[IA.id], el = document.getElementById("ia-checkbody"); if (x && el && IA.deck) el.innerHTML = iaCheckHtml(x, IA.deck);
+    const kb = document.getElementById("ia-kwsugg"); if (kb && IA.deck && !kb.contains(document.activeElement)) kb.innerHTML = iaKwSuggHtml(IA.deck);
     const f = IA.deck?.form; if (f) for (const [k, max] of [["vtitle", 127], ["keywords", 255], ["abstract", 1500]]) { const c = document.getElementById("ia-cnt-" + k); if (c) { c.textContent = `${String(f[k] || "").length} / ${max}`; c.classList.toggle("ia-over", String(f[k] || "").length > max); } } }
   async function startSubmission(oppId, typeId, title) {
     const o = oppId ? OPPS.find((x) => x.id === oppId) : null; if ((oppId && !o) || !db || !canWrite) return;
@@ -8487,7 +8524,17 @@ ${read.clean.slice(0, 60000)}
     focus: () => Object.values(S.partners).flatMap((x) => x.focus || []),
     kw: () => Object.values(S.categories).flatMap((x) => x.keywords || []),
     pnames: () => Object.values(S.partners).map((x) => x.name).filter(Boolean),
+    ickw: () => [...IC_KW, ...Object.values(S.categories).flatMap((x) => x.keywords || [])],
   };
+  // Clicking a suggested keyword adds it as a tag.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-kwadd]"); if (!b || b.disabled) return;
+    const ta = document.getElementById("ia-kw"); if (!ta) return;
+    const cur = String(ta.value || "").split(/[,;]/).map((t) => t.trim()).filter(Boolean);
+    if (!cur.some((t) => t.toLowerCase() === b.dataset.kwadd.toLowerCase())) { ta.value = [...cur, b.dataset.kwadd].join(", "); ta.dispatchEvent(new Event("input", { bubbles: true })); }
+    const box = document.getElementById("ia-kwsugg"); if (box && IA.deck) box.innerHTML = iaKwSuggHtml(IA.deck);
+    document.getElementById("ia-kw-in")?.focus();
+  });
   function mountTagInputs(root = app) {
     root.querySelectorAll("textarea[data-tags]:not([data-mounted])").forEach((ta) => {
       ta.dataset.mounted = "1";
