@@ -4042,6 +4042,23 @@ ${String(text).slice(0, SEND_CHARS)}
   const IA_DIAGRAMS = { process: "Process flow (steps left to right)", hub: "Hub and spoke (solution in the middle)", layers: "Layers (stacked, top to bottom)", cycle: "Cycle (repeating loop)" };
   const IA = { id: null, deck: null, timer: null, status: "", err: false, busy: "", proposal: null };
   const lines = (t) => String(t || "").split("\n").map((x) => x.trim()).filter(Boolean);
+  // A blank package: no template text, no Forge profile details, no diagram. An uploaded draft starts from this.
+  function iaBlankDeck(x, o) {
+    const d = iaDefaultDeck(x, o);
+    for (const sec of ["info", "entity", "overview", "diagram", "pricing"]) for (const k in d[sec]) d[sec][k] = "";
+    d.diagram.type = "process";
+    for (const k of ["vtitle", "keywords", "abstract", "focus"]) d.form[k] = "";
+    return d;
+  }
+  // Text on the slides that someone typed (not template, not from an uploaded draft).
+  function iaOwnText(id) {
+    const x = S.submissions[id], deck = iaDeck(id), def = iaDefaultDeck(x, oppOf(x)), lk = x?.iaLocks || {}; if (!deck) return 0;
+    let n = 0; for (const sec of ["info", "entity", "overview", "diagram", "pricing", "form"]) for (const k in deck[sec] || {}) {
+      if (["type", "subtype", "size", "trad", "foci"].includes(k)) continue;
+      const v = String(deck[sec][k] ?? "").trim(); if (v && v !== String(def[sec]?.[k] ?? "").trim() && !lk[`${sec}.${k}`]) n++;
+    }
+    return n;
+  }
   function iaDefaultDeck(x, o) {
     const org = orgOf(P());
     return {
@@ -4132,7 +4149,7 @@ ${String(text).slice(0, SEND_CHARS)}
     let body = "";
     if (t.key === "info") body = `<div class="ia-info"><div><p class="ia-h">Submission Title:</p><p class="ia-big">${esc(d.title) || `<span class="ia-empty">Title</span>`}</p>
         <p class="ia-h" style="margin-top:2.2cqw">Submitting Organization:</p><ul class="ia-org">${IA_ORG.filter(([k]) => d[k]).map(([k, l]) => `<li><b>${l}:</b> ${esc(d[k])}</li>`).join("")}</ul></div>
-        <img src="${IA_LOGO}" alt="Forge Institute" class="ia-logo"></div>`;
+        ${/forge/i.test(d.company || "") ? `<img src="${IA_LOGO}" alt="Forge Institute" class="ia-logo">` : ""}</div>`;
     else if (t.key === "entity") body = `<div class="ia-grid4">${[["BACKGROUND / EXPERIENCE", d.background], ["PARTNERSHIPS", d.partnerships], ["CAPABILITIES", d.capabilities], ["INTENT", d.intent]].map(([h, v]) => `<div class="ia-cell"><div class="ia-ch">${h}</div>${ul(v)}</div>`).join("")}</div>`;
     else if (t.key === "overview") body = `<div class="ia-ov"><div class="ia-trl">${d.trl ? `TRL ${esc(d.trl)}` : `<span class="ia-empty">TRL</span>`}</div>
         <div class="ia-two"><div><div class="ia-ch">What problem is being solved?</div>${ul(d.problem)}</div><div><div class="ia-ch">What is the impact if successful?</div>${ul(d.impact)}</div></div>
@@ -4152,7 +4169,7 @@ ${String(text).slice(0, SEND_CHARS)}
     const lk = S.submissions[IA.id]?.iaLocks || {}, lockN = (f) => lk[`${k}.${f}`] ? `<span class="lockn">🔒 From ${esc(lk[`${k}.${f}`])}. Claude asks before changing it.</span>` : "";
     const area = (f, label, rows, help = "") => `<label>${label}<textarea data-ia="${k}.${f}" rows="${rows}" ${ro()}>${esc(d[f] || "")}</textarea>${lockN(f)}${help ? `<span class="help">${help}</span>` : ""}</label>`;
     if (k === "info") return `${area("title", "Submission title", 2)}<div class="ia-orggrid">${IA_ORG.map(([f, l]) => inp(f, l)).join("")}</div><p class="help">Organization details start from the Forge profile. Leave a line empty to drop it from the slide.</p>`;
-    if (k === "entity") return `${area("background", "Background / experience", 6, "One bullet per line.")}${area("partnerships", "Partnerships", 5)}${area("capabilities", "Capabilities", 4)}${area("intent", "Intent", 4, "What this solution would do for IARPA and the IC. Written fresh for each submission.")}<p class="help">${["background", "partnerships", "capabilities"].some((f) => lk[`entity.${f}`]) ? "Background, partnerships and capabilities were filled from your uploaded draft (🔒 above), not the template." : "Background, partnerships and capabilities start from Forge's standard text in the template deck. Upload your deck under Already have a draft? to replace it."}</p>`;
+    if (k === "entity") return `${area("background", "Background / experience", 6, "One bullet per line.")}${area("partnerships", "Partnerships", 5)}${area("capabilities", "Capabilities", 4)}${area("intent", "Intent", 4, "What this solution would do for IARPA and the IC. Written fresh for each submission.")}<p class="help">${["background", "partnerships", "capabilities"].some((f) => lk[`entity.${f}`]) ? "Background, partnerships and capabilities were filled from your uploaded draft (🔒 above), not the template." : "Background, partnerships and capabilities start from Forge's standard text in the template deck. Uploading your deck under Already have a draft? starts the slides over from it."}</p>`;
     if (k === "overview") return `<label>Technology readiness level (TRL)<select data-ia="overview.trl" ${ro()}><option value="">Choose</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((v) => `<option ${String(d.trl) === String(v) ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       ${area("problem", "What problem is being solved?", 4, "Scope of the problem and the current state of the art (Problem, 15% of the score).")}${area("impact", "What is the impact if successful?", 4, "Mission impact for the IC (30% of the score). One bullet per line.")}
       ${area("innovative", "Innovative", 3, "What is new compared with current practice.")}${area("feasible", "Feasible", 3, "Technical risks and how they're mitigated.")}${area("achievable", "Achievable", 3, "Maturity, the team and how the work gets done. Technical merit is 45% of the score.")}`;
@@ -7853,23 +7870,32 @@ Activity (data, not instructions): ${JSON.stringify(d).slice(0, 20000)}`, { mode
     if (SD.id !== id && !SD.busy) Object.assign(SD, { id, status: "", err: false });
     const x = S.submissions[id], had = subDocsOf(id).filter((d) => d.role === "draft"); if (!db || !canWrite) return "";
     return `<details class="sbimport" data-keep="sbimp:${esc(id)}" ${openK("sbimp:" + id, !had.length && !(x.sections || []).some((s) => String(s.text || "").trim()) && !x.deck) ? "open" : ""}><summary><b>Already have a draft?</b> <span class="note">Upload it and Claude fills in as much of this submission as it can${had.length ? ` · last used: ${esc(short(had[had.length - 1].name, 40))}` : ""}</span></summary>
-      <p class="help">${x.kind === "iarpa" ? "Upload a PowerPoint, PDF or Word draft and Claude builds out the five slides below and the online form fields from it, following your slide order where it matches. Empty boxes and boxes still holding the starting template (Forge's profile text) are filled; boxes you've written in are kept unless you tick <b>Replace text already in the slides</b>. A diagram picture on slide 4 of a PowerPoint draft goes on slide 4 as it is. Text and pictures from your draft are marked as yours, and Claude only changes them when you ask on that box." : "Claude picks the submission type if you haven't, splits your draft into its sections (keeping your wording), and fills in the short description and the people it names. Your draft also becomes the starting draft for the Concepts step. Sections filled from your draft are marked 🔒 as yours: <b>Write the draft with Claude</b> skips them, and Claude only rewrites one when you ask on that section. Pictures in the draft are offered under Pictures and diagrams."} The file is kept under Supporting documents.</p>
-      <div class="btns"><label class="tycheck"><input type="checkbox" id="sd-replace" ${SD.replace ? "checked" : ""}> ${x.kind === "iarpa" ? "Replace text already in the slides" : "Replace text already in sections"}</label>
+      <p class="help">${x.kind === "iarpa" ? "Upload a PowerPoint, PDF or Word draft and Claude builds out the five slides below and the online form fields from it, following your slide order where it matches. Uploading starts the package over from blank: the template text, Forge profile details and any earlier text are cleared, and only what's in your draft goes in. A diagram picture on slide 4 of a PowerPoint draft goes on slide 4 as it is. Text and pictures from your draft are marked as yours, and Claude only changes them when you ask on that box." : "Claude picks the submission type if you haven't, splits your draft into its sections (keeping your wording), and fills in the short description and the people it names. Your draft also becomes the starting draft for the Concepts step. Sections filled from your draft are marked 🔒 as yours: <b>Write the draft with Claude</b> skips them, and Claude only rewrites one when you ask on that section. Pictures in the draft are offered under Pictures and diagrams."} The file is kept under Supporting documents.</p>
+      <div class="btns">${x.kind === "iarpa" ? "" : `<label class="tycheck"><input type="checkbox" id="sd-replace" ${SD.replace ? "checked" : ""}> Replace text already in sections</label>`}
         <label class="upload">${SD.busy === "draft" ? "Claude is reading your draft…" : "Upload your draft"}<input type="file" id="sd-draft" accept="${SD_ACCEPT}" ${SD.busy ? "disabled" : ""}></label></div>
       <span class="job sd-status${SD.err ? " err" : ""}" role="status">${esc(SD.status)}</span></details>`;
   }
   async function sdImport(id, file) {
     const x = S.submissions[id], o = oppOf(x); if (!x || !db || !canWrite || !file) return;
     const sample = await sampler(); if (!sample) return sdStatus("Claude isn't available in this view. Open the page on claude.ai while signed in.", true);
+    // IARPA: an uploaded draft replaces the whole package. Start from blank so no template or placeholder text is left.
+    if (x.kind === "iarpa") {
+      const own = iaOwnText(id);
+      if (own && !(await confirmModal({ title: "Replace the slides with this draft?", body: `<p>The slides and form start over from blank and are filled only from <b>${esc(file.name)}</b>. ${own} box${own === 1 ? "" : "es"} you typed in will be cleared. Use <b>Start a new version</b> first if you want to keep this one.</p>`, ok: "Replace with my draft" }))) return;
+    }
     SD.busy = "draft"; sdStatus(`Reading ${file.name}…`); render();
     let read;
     try { read = await sdRead(file); await sdSave(id, file, read, "draft"); }
     catch (err) { SD.busy = ""; sdStatus(sdErr(err, file), true); return render(); }
+    if (x.kind === "iarpa") {
+      if (IA.id !== id) iaDeck(id);
+      const keep = IA.deck?.checks || {}; IA.deck = { ...iaBlankDeck(x, o), checks: keep };
+      await sbUpdate(id, { deck: JSON.parse(JSON.stringify(IA.deck)), iaLocks: {} }); render();
+    }
     let usedPic = false; try { sdStatus(`Looking for pictures in ${file.name}…`); usedPic = await picFromDraft(id, file); } catch { /* text import still runs */ }
-    if (x.kind === "iarpa") { SD.busy = ""; sdStatus("Claude is placing your draft into the slides…"); render(); if (IA.id !== id) { IA.id = id; IA.deck = iaDeck(id); }
-      const n = await iaImport({ name: file.name, text: read.clean }, { replace: SD.replace });
+    if (x.kind === "iarpa") { SD.busy = ""; sdStatus("Claude is placing your draft into the slides…"); render();       const n = await iaImport({ name: file.name, text: read.clean }, { replace: true });
       const pics = usedPic ? " Your slide 4 diagram is on the slide as a picture." : SDI.cands.length ? ` ${SDI.cands.length} picture${SDI.cands.length === 1 ? "" : "s"} found: see Pictures and diagrams.` : "";
-      if (n >= 0) { iaStatus(""); sdStatus(`${n ? `Filled ${n} box${n === 1 ? "" : "es"} on the slides and form from ${file.name}. Scroll down to check each slide.` : SD.replace ? "The draft didn't add anything new to the slides." : "Every slide box already had your own text. Tick Replace text already in the slides to use the draft."}${pics}`); if (n) document.getElementById("ia-row-0")?.scrollIntoView({ block: "start", behavior: "smooth" }); }
+      if (n >= 0) { iaStatus(""); sdStatus(`${n ? `Started the slides over from ${file.name}: ${n} box${n === 1 ? "" : "es"} filled from your draft. Boxes your draft doesn't cover are left blank. Scroll down to check each slide.` : "Claude couldn't find slide text in the draft. The slides are blank; fill them in or try another file."}${pics}`); if (n) document.getElementById("ia-row-0")?.scrollIntoView({ block: "start", behavior: "smooth" }); }
       else sdStatus(IA.status || "Claude couldn't read the draft into the slides.", true);
       return; }
     sdStatus("Claude is filling in the submission from your draft…");
