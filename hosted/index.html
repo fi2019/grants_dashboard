@@ -608,7 +608,7 @@ details.stbio[open] summary { display: none }
 .fmtbar button { font: inherit; font-size: 13px; min-width: 30px; height: 28px; padding: 0 8px; border: 1px solid var(--line, #ccc); background: var(--panel, #fff); color: inherit; border-radius: 6px; cursor: pointer }
 .fmtbar button:hover { background: var(--hover, rgba(0,0,0,.06)) } .fmtbar button:disabled { opacity: .5; cursor: default }
 .fmtprev { border: 1px dashed var(--line, #ccc); border-radius: 8px; padding: 8px 12px; font-size: 14px } .fmtprev p { margin: 4px 0 } .fmtprev ul { margin: 4px 0; padding-left: 22px } .fmtprev ul ul { padding-left: 20px }
-.ia-body li.ia-sub { list-style-type: circle } .ia-body li.ia-l2 { margin-left: 1.6cqw } .ia-body li.ia-l3 { margin-left: 3.2cqw; list-style-type: square } .ia-body li.ia-l4 { margin-left: 4.8cqw; list-style-type: '– ' }
+.ia-body li.ia-sub { list-style-type: circle } .ia-body li.ia-l2 { margin-left: 1.6cqw } .ia-body li.ia-l3 { margin-left: 3.2cqw; list-style-type: square } .ia-body li.ia-l4 { margin-left: 4.8cqw; list-style-type: "\2013  " }
 .ia-empty { color: #aaa; font-style: italic; margin: 0 }
 .ia-info { display: flex; gap: 3cqw; align-items: center; height: 100% }
 .ia-info > div { flex: 1 } .ia-logo { width: 22cqw; flex: none }
@@ -618,6 +618,15 @@ details.stbio[open] summary { display: none }
 .ia-dense .ia-cell { font-size: .9cqw; line-height: 1.15 } .ia-dense .ia-ov { font-size: 1.02cqw; line-height: 1.18 } .ia-dense li { margin-bottom: .1cqw }
 .ia-both .ia-svg { flex: 0 0 auto; height: 30%; }
 .ia-grid4 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1.3fr 1fr; height: 100% }
+.ia-cell, .ia-two > div, .ia-card { display: flex; flex-direction: column; min-height: 0 }
+.ia-fitbox { flex: 1 1 0; min-height: 0; overflow: hidden; line-height: 1.28; padding: .45em .7em .2em }
+.ia-fitbox ul { margin: 0; padding: 0 0 0 1.15em } .ia-fitbox li { margin: 0 0 .5em } .ia-fitbox li:last-child { margin-bottom: 0 } .ia-fitbox p { margin: 0 0 .5em }
+.ia-body .ia-fitbox li.ia-l2 { margin-left: 1.2em } .ia-body .ia-fitbox li.ia-l3 { margin-left: 2.4em } .ia-body .ia-fitbox li.ia-l4 { margin-left: 3.6em; list-style-type: "\2013  " }
+.ia-cell .ia-fitbox ul, .ia-two .ia-fitbox ul { padding: 0 0 0 1.15em }
+.ia-appr { padding: .5em 1.2em .3em }
+.ia-card .ia-fitbox { padding: .3em 0 0 }
+.ia-pricebox { height: 100%; padding: 0 } .ia-pricebox .ia-price { font-size: 1em; margin: 0; padding-left: 1.2em } .ia-pricebox .ia-price > li { margin-bottom: .7em } .ia-pricebox .ia-price ul { font-size: .9em; margin-top: .3em }
+.ia-body.ia-b-diagram { padding: .8cqw 1cqw }
 .ia-cell { border: 1px solid #A6A6A6; overflow: hidden; font-size: 1.02cqw; line-height: 1.2 }
 .ia-cell li { margin-bottom: .1cqw }
 .ia-cell ul { padding: 0 1cqw 0 2cqw }
@@ -628,7 +637,7 @@ details.stbio[open] summary { display: none }
 .ia-two { display: grid; grid-template-columns: 1fr 1fr; flex: 1.2; min-height: 0 } .ia-two > div { border: 1px solid #A6A6A6; overflow: hidden } .ia-two ul { padding: 0 1cqw 0 2cqw }
 .ia-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2cqw; padding: 1.4cqw 1.2cqw; flex: 1.3; min-height: 0 }
 .ia-card { border: 1px solid #A6A6A6; box-shadow: 0 .2cqw .4cqw rgba(0,0,0,.15); padding: .6cqw .8cqw; overflow: hidden } .ia-card b { color: #041C2C; font-size: 1.25cqw }
-.ia-dg { display: flex; flex-direction: column; height: 100%; justify-content: center } .ia-cap { text-align: center; font-weight: 600; font-size: 1.8cqw; margin: 0 0 1cqw; color: #002A3A }
+.ia-dg { display: flex; flex-direction: column; height: 100%; justify-content: center; min-height: 0 } .ia-cap { text-align: center; font-weight: 600; font-size: 1.8cqw; margin: 0 0 .6cqw; color: #002A3A; flex: none }
 .ia-svg { width: 100%; height: auto; max-height: 100% }
 .ia-diagempty { text-align: center; padding: 8cqw 0 }
 .ia-box { fill: #fff; stroke: #002A3A; stroke-width: 3 } .ia-box2 { fill: #002A3A } .ia-boxh { fill: #002A3A }
@@ -1181,8 +1190,8 @@ ul.tdlist.panel { padding: 4px 16px }
 .verform { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin: 8px 0 } .verform .wide { grid-column: 1 / -1 } .verform textarea, .verform input { width: 100% }
 .ia-imgbox { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px } .ia-imgnote { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px }
 .ia-imgnote img { width: 120px; max-height: 90px; object-fit: contain; background: #fff } .ia-ask { padding: 8px; border: 1px dashed var(--line); border-radius: 8px; margin: 6px 0 } .ia-ask textarea { width: 100% }
-.ia-dgimg { display: block; max-width: 100%; max-height: 82%; margin: 0 auto; object-fit: contain }
-.ia-dg.ia-both { justify-content: flex-start } .ia-both .ia-dgimg { max-height: 58%; min-height: 0 } .ia-both .ia-svg { flex: 1; min-height: 0 }
+.ia-dgimg { display: block; flex: 1 1 0; min-height: 0; width: 100%; height: 100%; margin: 0 auto; object-fit: contain }
+.ia-dg.ia-both { justify-content: flex-start } .ia-both .ia-svg { flex: 1; min-height: 0 }
 .mcemails { display: grid; gap: 8px; margin: 6px 0 }
 .mcemailbox { width: 100%; font: 13px/1.4 var(--mono, monospace); resize: vertical; background: var(--surface-2, #f6f7f9); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; color: var(--fg) }
 .mctweak { display: flex; gap: 8px; flex-wrap: wrap } .mctweak input { flex: 1 1 260px; min-width: 0 }
@@ -4206,17 +4215,20 @@ ${String(text).slice(0, SEND_CHARS)}
     if (t.key === "info") body = `<div class="ia-info"><div><p class="ia-h">Submission Title:</p><p class="ia-big">${fmtInline(d.title) || `<span class="ia-empty">Title</span>`}</p>
         <p class="ia-h" style="margin-top:2.2cqw">Submitting Organization:</p><ul class="ia-org">${IA_ORG.filter(([k]) => d[k]).map(([k, l]) => `<li><b>${l}:</b> ${esc(d[k])}</li>`).join("")}</ul></div>
         ${/forge/i.test(d.company || "") ? `<img src="${IA_LOGO}" alt="Forge Institute" class="ia-logo">` : ""}</div>`;
-    else if (t.key === "entity") body = `<div class="ia-grid4">${[["BACKGROUND / EXPERIENCE", d.background], ["PARTNERSHIPS", d.partnerships], ["CAPABILITIES", d.capabilities], ["INTENT", d.intent]].map(([h, v]) => `<div class="ia-cell"><div class="ia-ch">${h}</div>${ul(v)}</div>`).join("")}</div>`;
-    else if (t.key === "overview") body = `<div class="ia-ov"><div class="ia-trl">${d.trl ? `TRL ${esc(d.trl)}` : `<span class="ia-empty">TRL</span>`}</div>
-        <div class="ia-two"><div><div class="ia-ch">What problem is being solved?</div>${ul(d.problem)}</div><div><div class="ia-ch">What is the impact if successful?</div>${ul(d.impact)}</div></div>
+    else if (t.key === "entity") { const [r1, r2] = iaWeights([Math.max(iaLen(d.background), iaLen(d.partnerships)), Math.max(iaLen(d.capabilities), iaLen(d.intent))]);
+      body = `<div class="ia-grid4" data-fitrows="1" style="grid-template-rows:minmax(0,${r1}fr) minmax(0,${r2}fr)">${[["BACKGROUND / EXPERIENCE", d.background, "r1"], ["PARTNERSHIPS", d.partnerships, "r1"], ["CAPABILITIES", d.capabilities, "r2"], ["INTENT", d.intent, "r2"]].map(([h, v, g]) => `<div class="ia-cell"><div class="ia-ch">${h}</div><div class="ia-fitbox" data-fitgroup="all">${ul(v)}</div></div>`).join("")}</div>`; }
+    else if (t.key === "overview") { const hasA = !!String(d.approach || "").trim(), hasC = [d.innovative, d.feasible, d.achievable].some((v) => String(v || "").trim()) || !hasA;
+      const [wTop, wA, wC] = iaWeights([Math.max(iaLen(d.problem), iaLen(d.impact)) * 2, hasA ? iaLen(d.approach) : 0, hasC ? Math.max(iaLen(d.innovative), iaLen(d.feasible), iaLen(d.achievable)) * 3 : 0]);
+      body = `<div class="ia-ov"><div class="ia-trl">${d.trl ? `TRL ${esc(d.trl)}` : `<span class="ia-empty">TRL</span>`}</div>
+        <div class="ia-two" data-fitsec="1" style="flex:${wTop} 1 0"><div><div class="ia-ch">What problem is being solved?</div><div class="ia-fitbox" data-fitgroup="all">${ul(d.problem)}</div></div><div><div class="ia-ch">What is the impact if successful?</div><div class="ia-fitbox" data-fitgroup="all">${ul(d.impact)}</div></div></div>
         <div class="ia-ch ia-chw">What is the technical approach?<i>Be sure to convey why the solution is innovative, feasible, and achievable as defined in the published review criteria.</i></div>
-        ${String(d.approach || "").trim() ? ul(d.approach) : ""}${[d.innovative, d.feasible, d.achievable].some((v) => String(v || "").trim()) || !String(d.approach || "").trim() ? `<div class="ia-three">${[["INNOVATIVE", d.innovative], ["FEASIBLE", d.feasible], ["ACHIEVABLE", d.achievable]].map(([h, v]) => `<div class="ia-card"><b>${h}</b>${ul(v)}</div>`).join("")}</div>` : ""}</div>`;
+        ${hasA ? `<div class="ia-fitbox ia-appr" data-fitsec="1" data-fitgroup="all" style="flex:${wA} 1 0">${ul(d.approach)}</div>` : ""}${hasC ? `<div class="ia-three" data-fitsec="1" style="flex:${wC} 1 0">${[["INNOVATIVE", d.innovative], ["FEASIBLE", d.feasible], ["ACHIEVABLE", d.achievable]].map(([h, v]) => `<div class="ia-card"><b>${h}</b><div class="ia-fitbox" data-fitgroup="all">${ul(v)}</div></div>`).join("")}</div>` : ""}</div>`; }
     else if (t.key === "diagram") { const im = diagramImg(deck); const both = im && d.type !== "image" && iaNodes(d).length; body = `<div class="ia-dg ${both ? "ia-both" : ""}">${d.caption ? `<p class="ia-cap">${fmtInline(d.caption)}</p>` : ""}${im ? `<img class="ia-dgimg" src="${esc(im.dataUrl)}" alt="${esc(d.caption || im.name)}">` : ""}${im ? (both ? iaDiagramSvg(d) : "") : d.type === "image" ? `<div class="ia-empty ia-diagempty">Upload your picture on the left.</div>` : iaDiagramSvg(d)}</div>`; }
-    else body = `<ul class="ia-price">
+    else body = `<div class="ia-fitbox ia-pricebox" data-fitmax="2.1"><ul class="ia-price">
         <li><b>Describe your approach for pricing the proposed solution (cost basis, commercial pricing, price comparison)</b>${lines(d.approach).length ? ul(d.approach) : ""}</li>
         <li><b>Articulate your proposed funding structure if selected for future award (Government-funded; mixed funding; private investment; cost-share; revenue-share)</b>${lines(d.funding).length ? ul(d.funding) : ""}</li>
-        <li><b>Identify your proposed award type (fixed-price; Cost-reimbursable; Time and Materials; incentive-based).</b>${lines(d.award).length ? ul(d.award) : ""}</li></ul>`;
-    return `<div class="ia-slide" aria-label="Slide ${n + 1}: ${esc(t.title)}"><div class="ia-band">${esc(t.title)}</div><div class="ia-body ${["entity", "overview"].includes(t.key) && Object.values(d).join("").length > 2400 ? "ia-dense" : ""}" id="ia-body-${n}">${body}</div><div class="ia-foot">IARPA Solutions Marketplace Submission</div></div>`;
+        <li><b>Identify your proposed award type (fixed-price; Cost-reimbursable; Time and Materials; incentive-based).</b>${lines(d.award).length ? ul(d.award) : ""}</li></ul></div>`;
+    return `<div class="ia-slide" aria-label="Slide ${n + 1}: ${esc(t.title)}"><div class="ia-band">${esc(t.title)}</div><div class="ia-body ia-b-${t.key}" id="ia-body-${n}">${body}</div><div class="ia-foot">IARPA Solutions Marketplace Submission</div></div>`;
   }
   // Editing boxes for one slide (left side).
   function iaEditorHtml(n, deck) {
@@ -4263,12 +4275,48 @@ Opportunity: ${JSON.stringify(o ? { title: o.title, agency: o.agency, descriptio
   }
   // Flag a slide whose text no longer fits.
   // A slide overflows when its body, or any box on it, holds more text than it can show.
-  const iaOverflows = (b) => !!b && [b, ...b.querySelectorAll(".ia-cell, .ia-two > div, .ia-card")].some((el) => el.scrollHeight > el.clientHeight + 2);
+  const iaOverflows = (b) => !!b && [b, ...b.querySelectorAll(".ia-fitbox")].some((el) => el.scrollHeight > el.clientHeight + 2);
+  // Room for each box by how much text it holds (each share kept between ~22% and ~78% of the space).
+  const iaLen = (t) => fmtPlain(t).replace(/\s+/g, " ").trim().length + lines(t).length * 40;
+  function iaWeights(ns) {
+    const on = ns.filter((v) => v > 0), tot = on.reduce((a, b) => a + b, 0) || 1, min = on.length > 1 ? 0.22 : 1;
+    return ns.map((v) => v > 0 ? Math.round(Math.max(min, v / tot) * 100) / 100 : 0);
+  }
+  // Size the text in every box on a slide so it fills the box without spilling: the largest size that fits, the same
+  // across boxes side by side (data-fitgroup), between ~0.75 and ~2.1 percent of the slide width.
+  function iaFitSlide(n) {
+    const body = document.getElementById("ia-body-" + n); if (!body || !body.offsetWidth) return;
+    const W = body.offsetWidth, boxes = [...body.querySelectorAll(".ia-fitbox")]; if (!boxes.length) return;
+    const fits = (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+    const best = (el) => { const hi0 = W * Number(el.dataset.fitmax || 1.85) / 100; let lo = W * 0.0075, hi = hi0;
+      el.style.fontSize = hi + "px"; if (fits(el)) return hi;
+      for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; el.style.fontSize = mid + "px"; if (fits(el)) lo = mid; else hi = mid; }
+      return lo; };
+    // First share the height between sections by how tall their text is at one size, so one font size can fill them all.
+    const need = (el) => { const r = el.getBoundingClientRect(), pb = parseFloat(getComputedStyle(el).paddingBottom) || 0; return Math.max(1, ...[...el.children].map((c) => c.getBoundingClientRect().bottom - r.top + pb)); };
+    const secs = [...body.querySelectorAll("[data-fitsec]")], grid = body.querySelector("[data-fitrows]");
+    if (secs.length > 1 || grid) {
+      boxes.forEach((el) => { el.style.fontSize = "10px"; });
+      const hd = (el) => [...(el.closest(".ia-cell, .ia-two > div, .ia-card")?.children || [])].filter((c) => !c.classList.contains("ia-fitbox")).reduce((a, c) => a + c.offsetHeight, 0);
+      const secNeed = (sec) => Math.max(...(sec.classList.contains("ia-fitbox") ? [sec] : [...sec.querySelectorAll(".ia-fitbox")]).map((b) => need(b) + hd(b) * 0.6));
+      if (secs.length > 1) { const ns = secs.map(secNeed), t = ns.reduce((a, b) => a + b, 0); secs.forEach((sec, i) => { sec.style.flex = `${Math.max(0.12, ns[i] / t).toFixed(3)} 1 0`; }); }
+      if (grid) { const cells = [...grid.children], rows = [cells.slice(0, 2), cells.slice(2, 4)].map((rc) => Math.max(...rc.map((c) => { const b = c.querySelector(".ia-fitbox"); return need(b) + c.firstElementChild.offsetHeight * 0.6; }))), t = rows[0] + rows[1];
+        grid.style.gridTemplateRows = rows.map((r) => `minmax(0,${Math.max(0.15, r / t).toFixed(3)}fr)`).join(" "); }
+    }
+    const size = new Map(boxes.map((el) => [el, best(el)])), groups = {};
+    boxes.forEach((el) => { const g = el.dataset.fitgroup; if (g) (groups[g] ||= []).push(el); });
+    Object.values(groups).forEach((els) => { const m = Math.min(...els.map((el) => size.get(el))); els.forEach((el) => size.set(el, m)); });
+    boxes.forEach((el) => { el.style.fontSize = size.get(el).toFixed(2) + "px"; });
+  }
+  const iaFitAll = () => IA_SLIDES.forEach((_, n) => iaFitSlide(n));
+  document.fonts?.ready?.then(() => { if (document.querySelector(".ia-slide")) { iaFitAll(); iaCheckFit(); } });
+  let iaFitTimer = null;
+  addEventListener("resize", () => { clearTimeout(iaFitTimer); iaFitTimer = setTimeout(() => { if (document.querySelector(".ia-slide")) { iaFitAll(); iaCheckFit(); } }, 150); });
   function iaCheckFit() { IA_SLIDES.forEach((_, n) => { const w = document.getElementById("ia-fit-" + n); if (w) w.hidden = !iaOverflows(document.getElementById("ia-body-" + n)); }); iaRefreshCheck(); }
-  function iaRefresh(n) { const el = document.getElementById("ia-prev-" + n); if (el) el.innerHTML = iaSlideHtml(n, IA.deck); iaCheckFit(); }
+  function iaRefresh(n) { const el = document.getElementById("ia-prev-" + n); if (el) el.innerHTML = iaSlideHtml(n, IA.deck); iaFitSlide(n); iaCheckFit(); }
   function viewIarpaDraft(id) {
     const x = S.submissions[id], o = oppOf(x), deck = iaDeck(id);
-    setTimeout(iaCheckFit, 0);
+    setTimeout(() => { iaFitAll(); iaCheckFit(); }, 0);
     return subHeadHtml(id, `
       ${iaEarlierHtml(x)}
       ${iaFeedbackHtml(x, deck)}
