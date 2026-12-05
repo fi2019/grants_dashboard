@@ -117,6 +117,9 @@ button:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed }
 .form .actions { display: flex; gap: 8px; align-items: center; grid-column: 1 / -1 }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
 .filters label { display: flex; gap: 5px; align-items: center; font-size: 13px; color: var(--muted) }
+/* Results count: the last item in a filter row (DESIGN.md 4.6). */
+.fcount { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap }
+.fcount b { color: var(--fg) }
 .upload { position: relative; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--link); background: var(--surface) }
 .upload input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none }
 .upload:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }

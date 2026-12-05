@@ -1,6 +1,6 @@
 # Forge UI: design and interaction standard
 
-**Version 1.4 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
+**Version 1.6 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
 
 The kit:
 
@@ -54,7 +54,7 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 |---|---|
 | Primary / secondary / destructive action | `.btn` / `.btn-ghost` / `.btn-danger` (`.btn-sm` for small) |
 | Form | `.form` grid: label text above each field; `.wide` for full-width; `.actions` row at the end |
-| Filters | `.filters` row: search, selects, checkboxes, then **Reset** |
+| Filters | `.filters` row: search, selects, checkboxes, then **Reset**, then the results count `.fcount` at the right end (rules in 4.6) |
 | Multi-value text (tags, keywords, capabilities) | Tag input: `FUI.tagInput` (rules in 4.2) |
 | Choose people | People picker: `FUI.peoplePicker` (rules in 4.3) |
 | Rating | `FUI.stars` (rules in 4.1) |
@@ -112,6 +112,7 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 - When filters hide things, **say so** ("10 cards are hidden by your filters · Reset filters").
 
 ### 4.6 Lists, filters and boards
+- **Every filter or search shows how many results it leaves**, in a `.fcount` at the end of its filter row (or right under a search box that filters a list in place): "Showing all **87** opportunities", "Showing **12** of 87 opportunities", "**0** of 87 opportunities match", or "No opportunities yet" when there's nothing at all. The total is everything the filter applies to, not just the current page of results. It updates live as people type or change a filter, and is announced to screen readers (`role="status"`, `aria-live="polite"`). Use the item's real name and plural ("people", "to-dos", "sets of topic ideas"). Where one filter row covers two kinds of item, count both ("Showing 5 of 8 opportunities · all 18 submissions"). One count per filter row: don't repeat it in the page header.
 - Default to useful, not exhaustive (for example Fit 4+ and 2+ stars, with unrated included). Never silently cap a list: show "Showing 300 of 459" with **Show more / Show all**.
 - Sort by clicking column headers (click again to reverse) or a Sort menu with ↑/↓.
 - Workflows with stages offer **Board (kanban) and List** views of the same data, a **Stages** menu to show or hide stages (with presets), and drag-and-drop plus a stage menu on each card or row.
@@ -127,6 +128,7 @@ Special purpose: `--star` (#e0a100) for ratings; `--ver-*` green for verified, s
 - Cite sources for research and lookups; show where each figure came from.
 - Background work (web research, lookups) is queued and its status shown ("queued", "working", "done"), with the expected time.
 - **More options add, they don't replace.** "Draft additional … with Claude" appends new options that differ from the ones already shown (cap the total, for example 12), and each option can be removed on its own (two-step remove). Never wipe options someone may have chosen or built on.
+- **Claude learns from the team's ratings.** When Claude scores or assesses fit, give it the items the team rated highest (4–5 stars) and lowest (1–2), and those where the team's stars and an earlier score disagree most, so its judgment moves toward the team's over time. Ask it to say how the ratings affected the score and which rated items it resembles, and show that with the number of ratings it learned from. With fewer than 3 rated items, it relies on the profile. An assessment someone runs on demand is saved for the whole team and replaces the automatic score, with who ran it, when, and a confidence level.
 - **Feedback on the user's own text** goes in the yellow feedback box with a rating word (Strong, Promising, Needs work, Off target), strengths, gaps, suggestions and what only the team can supply; when the text changes afterwards, the box says the feedback is out of date.
 
 ### 4.9 Verified figures
@@ -217,6 +219,7 @@ For apps that scan sources or import records:
 
 ## Changes
 
+- **1.6 (Dec 2026):** every filter shows how many results it leaves (4.6); Claude learns what a good fit is from the team's star ratings, and on-demand assessments (4.8).
 - **1.5 (Dec 2026):** Settings hub with tabs, permissions, editable schedules, personas and voices, folded hierarchies with rollup ratings (4.18).
 - **1.4 (Dec 2026):** a standard top for work items: team, working area, fact box, comments; one list for every kind (4.17).
 - **1.3 (Dec 2026):** sources that need access, priority sources, and reference documents such as strategic plans (4.16).
