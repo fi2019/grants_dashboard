@@ -240,6 +240,10 @@ td .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color:
 @media (max-width: 860px) { .detail { grid-template-columns: minmax(0, 1fr) } }
 .facts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) }
 .facts .dl { white-space: normal }
+.facts .fitwhy { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; max-width: 110ch }
+.facts .fitwhy p { margin: 0; line-height: 1.5 }
+.fitmath { display: flex; flex-wrap: wrap; gap: 6px }
+.fitmath span { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: 13px; background: var(--surface) }
 .facts .k { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
 .crit { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) }
 .crit div { border-radius: 6px; padding: 8px 10px; font-size: 13px; border: 1px solid var(--line) }
@@ -2121,6 +2125,32 @@ ${String(text).slice(0, SEND_CHARS)}
       <div id="results">${resultsHtml(items)}</div>`;
   }
 
+  // How the fit score was reached, shown under the facts strip. Claude's own reasoning when Claude scored it;
+  // otherwise the keyword pre-score worked out from the scanner's rules (same weights as src/lib/screening/criteria.ts).
+  const PRE_W = { "Cybersecurity": 12, "Critical infrastructure": 10, "OT/ICS": 10, "Utilities": 12, "Workforce": 10, "AI / data": 8, "Tech transfer": 8, "Accelerator": 7, "Intermediary / TA": 10, "Partnership": 6, "Energy": 6, "Innovation": 4, "Posted on DOE eXCHANGE (priority source)": 12 };
+  const PRE_OFF = [["Construction / facilities", 15, /construction|renovation|janitorial|landscaping|vessel/i], ["Basic science", 10, /astronom|genom|neuroscience|linguistic|anthropolog|oceanograph|arctic|antarctic|plant biolog/i], ["Individual fellowship", 15, /postdoctoral|fellowship|dissertation|early[- ]career faculty|CAREER\b/i]];
+  function fitWhyHtml(o) {
+    const ev = o.evaluation, wrap = (body) => `<div class="fitwhy"><div class="k">How the fit was assessed</div>${body}</div>`;
+    if (ev) {
+      const when = ev.evaluatedAt ? fmtDate(ev.evaluatedAt) : "";
+      return wrap(`<p><b>Claude scored this ${esc(ev.score)}/10${ev.tier ? ` (${esc(ev.tier)} fit)` : ""}.</b> ${esc(ev.whyItFits || "")}</p>
+        ${ev.whyForgeQualifies ? `<p><b>Why Forge qualifies:</b> ${esc(ev.whyForgeQualifies)}</p>` : ""}
+        ${ev.roleRationale ? `<p><b>Forge's role:</b> ${esc(ev.roleRationale)}</p>` : ""}
+        ${(ev.risks || []).length ? `<p><b>Risks Claude flagged:</b> ${ev.risks.map(esc).join("; ")}</p>` : ""}
+        <p class="note">${esc(ev.model || "Claude")}${when ? `, ${esc(when)}` : ""}. Scored against the Forge profile and its documents. Claude's judgment, not a verified eligibility check: confirm against the full notice.</p>`);
+    }
+    if (o.preScore == null) return o.source === "teaming" ? "" : wrap(`<p class="note">No fit score yet. Claude scores notices added with + Add an opportunity when they're added; records imported from Asana aren't scored.</p>`);
+    const sig = (o.signals || []).filter((x) => PRE_W[x]), text = [o.title, o.description, o.eligibility, o.eligibilityText, String(o.noticeText || "").slice(0, 8000)].filter(Boolean).join("\n");
+    const off = PRE_OFF.filter(([, , re]) => re.test(text));
+    const green = (o.criteria || []).filter((c) => c.status === "pass"), red = (o.criteria || []).filter((c) => c.status === "fail" && c.id !== "lead_eligible");
+    const parts = [["Starting point", 20], ...sig.map((x) => [x, PRE_W[x]]), ...off.map(([l, w]) => [l + " (off-topic)", -w]), ...green.map((c) => [c.label + " ✓", 3]), ...red.map((c) => [c.label + " ✗", -10])];
+    const sum = Math.max(0, Math.min(100, parts.reduce((a, [, w]) => a + w, 0))), gap = o.preScore - sum;
+    if (gap) parts.push(["Other scanner adjustments", gap]);
+    return wrap(`<p><b>Claude hasn't assessed this one yet.</b> The ${esc(fit(o))}/10* is the scanner's keyword pre-score (${esc(o.preScore)} out of 100), worked out like this:</p>
+      <p class="fitmath">${parts.map(([l, w]) => `<span>${esc(l)} <b class="num">${w > 0 && l !== "Starting point" ? "+" : ""}${w}</b></span>`).join("")}<span>= <b class="num">${esc(o.preScore)}</b> → ${esc(fit(o))}/10</span></p>
+      <p class="note">Topics are words found in the listing; ✓ and ✗ are the automated criteria checks. Each daily scan sends Claude up to 15 open listings that scored 40 or more, highest first, and Claude's score then replaces this one. <a href="#help" data-helpgo="criteria">How it's calculated</a></p>`);
+  }
+
   // ---------- detail ----------
   // "What it is": the listing's own description, near the top so staff can tell what it is before the scores and criteria.
   function whatItIsHtml(o) {
@@ -2164,6 +2194,7 @@ ${String(text).slice(0, SEND_CHARS)}
             <div><div class="k">Award range</div><span class="num">${range(o.awardFloor, o.awardCeiling)}</span></div>
             <div><div class="k">Program total</div><span class="num">${money(o.estimatedFunding)}</span>${o.expectedAwards ? ` <span class="note">· ${o.expectedAwards} awards</span>` : ""}</div>
             ${o.manual?.valueToForge ? `<div><div class="k">Value to Forge</div><span class="num">${money(o.manual.valueToForge)}</span></div>` : ""}
+            ${fitWhyHtml(o)}
           </div>
           ${o.warnings.length ? `<div class="warnbox">${o.warnings.map((w) => `⚠ ${esc(w)}`).join("<br>")}</div>` : ""}
           ${cats.length || parts.length ? `<section class="panel"><h2>Team routing</h2>
