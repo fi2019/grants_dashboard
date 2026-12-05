@@ -1,6 +1,6 @@
 # Forge UI: design and interaction standard
 
-**Version 1.6 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
+**Version 1.7 · from Forge Grants (Dec 2026).** Use this to give any Forge Institute application the same look, feel and behavior. Hand this file to Claude at the start of a new project ("follow DESIGN.md"), or install the `forge-ui` skill (see the end).
 
 The kit:
 
@@ -201,6 +201,12 @@ For apps that scan sources or import records:
 - **Personas and voices** shape how Claude writes, never what it states; link them to types or channels as defaults, and let a record pick its own.
 - **Hierarchies start folded**: a "most used" summary first, then folded sections per level (groups, organizations, people) as sortable tables, each row with its own rating and a rollup that pools every rating below it. The tree view folds per branch with Expand all / Collapse all, and remembers what's open across live updates.
 
+### 4.19 Documents on every record
+- Every work record (an opportunity, a submission) has a **Documents** section listing every file the system holds for it: files the team added, the notice it came from, text read from the notice, its pictures, its type's template documents, and the documents of related records (grouped under "From the opportunity" or with a link to where they came from). Links (official listing, shared drive folder) sit under the list.
+- Each row: name, what it is, type, size, who added it and when, then **Open** (PDFs and pictures), **Download**, and a two-step **Remove** for files added here. **+ Add documents** takes several files at once.
+- **Keep the original file**, not just its text, so Download returns what was uploaded. Where only text exists, mark the row **text only** and download a .txt.
+- Keep the text too, so Claude can read the documents when it drafts or assesses the record. Say near the list that everyone who can open the app can see and download them.
+
 ## 5. Accessibility and quality bar
 - Text contrast at least 4.5:1 in both themes; status is never color-alone (always text or an icon too).
 - Every control is reachable by keyboard with a visible orange focus ring; icon-only buttons have `aria-label`s; ratings are a radio group.
@@ -219,6 +225,7 @@ For apps that scan sources or import records:
 
 ## Changes
 
+- **1.7 (Dec 2026):** a Documents section on every record, keeping original files (4.19).
 - **1.6 (Dec 2026):** every filter shows how many results it leaves (4.6); Claude learns what a good fit is from the team's star ratings, and on-demand assessments (4.8).
 - **1.5 (Dec 2026):** Settings hub with tabs, permissions, editable schedules, personas and voices, folded hierarchies with rollup ratings (4.18).
 - **1.4 (Dec 2026):** a standard top for work items: team, working area, fact box, comments; one list for every kind (4.17).

@@ -959,6 +959,13 @@ a.tag.pclchip { text-transform: none; letter-spacing: 0; white-space: nowrap; co
 .card.subcard { border-left: 3px solid var(--info); background: var(--surface) }
 .card.subcard .sbst { flex: none }
 .workbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.worksec{margin:18px 0 8px}
+.doclist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px }
+.doclist li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); flex-wrap: wrap }
+.doclist li:first-child { border-top: 0 }
+.doclist .dname { min-width: 0; overflow-wrap: anywhere }
+.doclist .btns { display: flex; gap: 6px; flex-wrap: wrap }
+.docs .dgroup { font-size: 13px; margin: 12px 0 0; color: var(--muted); text-transform: uppercase; letter-spacing: .06em }
+label.upload.disabled { opacity: .6; pointer-events: none }
 .fcount { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; align-self: center }
 .fcount b { color: var(--fg) }
 .tlist + .fcount, input + .fcount { margin-left: 0 }
@@ -1385,7 +1392,7 @@ input.mcemail { width: 100%; min-width: 180px }
 
   let OPPS = [], META = { profile: { federalAgencies: [], searchKeywords: [], capabilities: [], partners: [], goodFit: [], poorFit: [] } };
   // Shared, team-editable state (db collections).
-  const S = { decisions: {}, sources: {}, partners: {}, categories: {}, keywords: {}, profile: {}, history: {}, ratings: {}, partnerDocs: {}, research: {}, settings: {}, coaching: {}, teaming: {}, concepts: {}, proposals: {}, people: {}, teamingSaved: {}, staff: {}, staffDocs: {}, consortia: {}, forgeDocs: {}, manual: {}, lookups: {}, submissions: {}, awards: {}, awardDocs: {}, subTypes: {}, subTypeDocs: {}, comments: {}, msgGroups: {}, campaigns: {}, contacts: {}, reports: {}, personas: {}, subDocs: {}, todos: {}, subImages: {}, assessments: {} };
+  const S = { decisions: {}, sources: {}, partners: {}, categories: {}, keywords: {}, profile: {}, history: {}, ratings: {}, partnerDocs: {}, research: {}, settings: {}, coaching: {}, teaming: {}, concepts: {}, proposals: {}, people: {}, teamingSaved: {}, staff: {}, staffDocs: {}, consortia: {}, forgeDocs: {}, manual: {}, lookups: {}, submissions: {}, awards: {}, awardDocs: {}, subTypes: {}, subTypeDocs: {}, comments: {}, msgGroups: {}, campaigns: {}, contacts: {}, reports: {}, personas: {}, subDocs: {}, todos: {}, subImages: {}, assessments: {}, oppDocs: {} };
   // Effective Forge profile: the repo's profile file, overridden by the team's edits (profile/main).
   const P = () => ({ ...META.profile, ...(S.profile.main || {}) });
   const leadDays = () => Math.min(90, Math.max(1, Number(P().internalReviewLeadDays) || 14));
@@ -2250,7 +2257,7 @@ Cost sharing required: ${o.costSharing == null ? "not stated" : o.costSharing ? 
 Eligibility: ${String(o.eligibility || "not stated").slice(0, 4000)}
 Automated checks: ${(o.criteria || []).map((c) => `${c.label}: ${c.status} (${c.evidence})`).join("; ")}
 Keyword topics found: ${(o.signals || []).join(", ") || "none"}
-${o.scanEval || o.evaluation ? `Earlier quick screen: ${(o.scanEval || o.evaluation).score}/10. ${(o.scanEval || o.evaluation).whyItFits || ""}\n` : ""}${d.notes ? `Team notes: ${String(d.notes).slice(0, 1500)}\n` : ""}Description:
+${oppDocsOf(o.id).filter((d) => d.excerpt).slice(0, 4).map((d) => `Team document "${d.name}":\n${String(d.excerpt).slice(0, 6000)}\n`).join("")}${o.scanEval || o.evaluation ? `Earlier quick screen: ${(o.scanEval || o.evaluation).score}/10. ${(o.scanEval || o.evaluation).whyItFits || ""}\n` : ""}${d.notes ? `Team notes: ${String(d.notes).slice(0, 1500)}\n` : ""}Description:
 ${String(o.description || "").slice(0, 12000)}
 ${noticeOf(o) ? `Notice text:\n${String(noticeOf(o)).slice(0, 20000)}` : ""}
 >>>`; };
@@ -2279,6 +2286,135 @@ ${noticeOf(o) ? `Notice text:\n${String(noticeOf(o)).slice(0, 20000)}` : ""}
       logChange({ kind: "decision", action: "assessed the fit with Claude", targetId: id, targetName: o.title, changes: [{ field: "score", label: "Claude fit score", from: before == null ? "" : `${before}/10${o.evaluation ? "" : "*"}`, to: `${score}/10` }] });
       ASSESS.busy = null; ASSESS.msg = ""; if (route() === "opp-" + id) render();
     } catch (err) { ASSESS.busy = null; show(`Couldn't finish the assessment. ${aiErr(err)}`, true); }
+  }
+
+
+  // ---------- Documents: every file the system holds for an opportunity or a submission ----------
+  // Originals are kept in the page's file store: PDFs, pictures and text files as they are; Word, PowerPoint and Excel
+  // files as base64 text (the store doesn't take Office types), turned back into the file on download.
+  // The text is kept too, so Claude can read it. oppDocs/<id>: { oppId, name, ext, size, contentType, assetId, b64, excerpt, chars, uploadedAt, uploadedBy }
+  const DOC_NATIVE = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", csv: "text/csv", txt: "text/plain", md: "text/markdown", json: "application/json" };
+  const DOC_B64 = { docx: 1, pptx: 1, xlsx: 1 };
+  const DOC_ACCEPT = ".pdf,.docx,.pptx,.xlsx,.csv,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.gif";
+  const DOCS = { busy: "", status: "", err: false, at: "", page: "" };
+  let assetsNs;
+  const assetsCap = async () => { if (assetsNs) return assetsNs; try { assetsNs = (await window.claude?.use?.("assets")) || null; } catch { assetsNs = null; } return assetsNs; };
+  const extOf = (name) => String(name || "").toLowerCase().split(".").pop();
+  const sizeText = (n) => !n ? "" : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+  function toB64(buf) { const u = new Uint8Array(buf); let out = ""; for (let i = 0; i < u.length; i += 0x8000) out += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(out); }
+  function fromB64(t) { const bin = atob(String(t).trim()), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  // Keep the original file. Returns { assetId, b64 } or { why } when it can't be kept.
+  async function keepOriginal(file) {
+    const ext = extOf(file.name), assets = await assetsCap();
+    if (!assets) return { why: "your access doesn't include storing files on this page" };
+    try {
+      if (DOC_NATIVE[ext]) { if (file.size > 20 * 1024 * 1024) return { why: "it's over 20 MB" }; const r = await assets.upload(file, { type: DOC_NATIVE[ext] }); return { assetId: r.id, b64: false }; }
+      if (DOC_B64[ext]) { if (file.size > 15 * 1024 * 1024) return { why: "it's over 15 MB" }; const r = await assets.upload(new Blob([toB64(await file.arrayBuffer())], { type: "text/plain" }), { type: "text/plain" }); return { assetId: r.id, b64: true }; }
+      return { why: "that file type can't be stored" };
+    } catch (err) { return { why: err?.code === "quota_exceeded" ? "the page's file storage is full" : err?.code === "not_granted" ? "file storage is turned off for you on this page" : "the file store refused it" }; }
+  }
+  async function docText(file) { try { const { text } = await extractText(file, { fmt: true }); return text.replace(/(\S)[ \t]+/g, "$1 ").replace(/\n{3,}/g, "\n\n").trim(); } catch { return ""; } }
+  function docStatus(msg, err = false) { Object.assign(DOCS, { status: msg, err, page: route() }); const el = document.getElementById("docs-status"); if (el) { el.textContent = msg; el.className = "job" + (err ? " err" : ""); } }
+  async function addDocs(kind, id, files) {
+    if (!db || !canWrite || DOCS.busy) return;
+    const x = kind === "sub" ? S.submissions[id] : null, o = kind === "opp" ? OPPS.find((y) => y.id === id) : null; if (!x && !o) return;
+    DOCS.busy = kind + ":" + id; DOCS.at = kind + ":" + id; const added = [], textOnly = [];
+    try {
+      for (const file of files) {
+        docStatus(`Saving ${file.name}…`);
+        const ext = extOf(file.name);
+        if (!DOC_NATIVE[ext] && !DOC_B64[ext]) { docStatus(`${file.name}: add PDF, Word, PowerPoint, Excel, CSV, text or picture files.`, true); continue; }
+        if (file.size > 25 * 1024 * 1024) { docStatus(`${file.name} is over 25 MB.`, true); continue; }
+        const [kept, text] = await Promise.all([keepOriginal(file), /^(png|jpe?g|webp|gif)$/.test(ext) ? "" : docText(file)]);
+        if (!kept.assetId && !text) { docStatus(`${file.name} couldn't be saved: ${kept.why}, and it has no readable text.`, true); continue; }
+        const base = { name: file.name.slice(0, 200), ext, size: file.size, contentType: DOC_NATIVE[ext] || file.type || "", assetId: kept.assetId || null, b64: Boolean(kept.b64), chars: text.length, uploadedAt: new Date().toISOString(), uploadedBy: me || null };
+        if (kind === "opp") { const ref = db.collection("oppDocs").doc(), body = await stamp({ oppId: id, ...base, excerpt: text.slice(0, 20000) }); await ref.set(body); S.oppDocs = { ...S.oppDocs, [ref.id]: body }; }
+        else { const ref = db.collection("subDocs").doc(), body = await stamp({ subId: id, ...base, kind: ext.toUpperCase(), pages: null, excerpt: text.slice(0, KEEP_CHARS), role: "reference", note: "" }); await ref.set(body); S.subDocs = { ...S.subDocs, [ref.id]: body }; }
+        added.push(file.name); if (!kept.assetId) textOnly.push(`${file.name} (${kept.why})`);
+      }
+      if (added.length) {
+        logChange({ kind: kind === "sub" ? "submission" : "decision", action: "added documents to", targetId: kind === "sub" ? x.oppId || null : id, targetName: kind === "sub" ? x.title : o.title, changes: [{ field: "documents", label: "Documents", added }] });
+        docStatus(`Added ${added.length} document${added.length === 1 ? "" : "s"}.${textOnly.length ? ` Only the text was kept for ${textOnly.join(", ")}; download gives a text file.` : ""}`, Boolean(textOnly.length));
+      }
+    } catch (err) { docStatus(errMsg(err), true); }
+    DOCS.busy = ""; render();
+  }
+  // What a Documents row points at, from its key: "<collection>:<id>", "notice:<oppId>" or "srcdoc:<oppId>".
+  function docOf(key) {
+    const i = key.indexOf(":"), k = key.slice(0, i), id = key.slice(i + 1);
+    if (k === "oppDocs" || k === "subDocs" || k === "subTypeDocs") { const d = S[k][id]; return d && { name: d.name, assetId: d.assetId, b64: d.b64, text: d.excerpt || "" }; }
+    if (k === "subImages") { const d = S.subImages[id]; return d && { name: d.name || "picture.png", dataUrl: d.dataUrl }; }
+    const o = OPPS.find((y) => y.id === id); if (!o) return null;
+    if (k === "srcdoc") return { name: o.manual?.sourceDoc || "notice", text: o.manual?.excerpt || "" };
+    if (k === "notice") return { name: `${o.number || "Notice"} notice text.txt`, text: o.noticeExcerpt || "" };
+    return null;
+  }
+  async function saveFile(name, data) {
+    let downloads = null; try { downloads = await window.claude?.use?.("downloads"); } catch {}
+    if (downloads) return downloads.save({ filename: name, data });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  async function downloadDoc(key) {
+    const d = docOf(key); if (!d) return;
+    const safe = String(d.name).replace(/[\\/:*?"<>|]+/g, "-").slice(0, 150) || "document";
+    try {
+      DOCS.at = key; docStatus(`Getting ${d.name}…`);
+      if (d.assetId) {
+        const r = await fetch("/_blob/" + d.assetId); if (!r.ok) throw new Error("The stored file couldn't be loaded. Reload the page and try again.");
+        await saveFile(safe, d.b64 ? fromB64(await r.text()) : await r.blob());
+      } else if (d.dataUrl) { await saveFile(/\.\w{3,4}$/.test(safe) ? safe : safe + ".png", await (await fetch(d.dataUrl)).blob()); }
+      else if (d.text) { await saveFile(safe.replace(/\.(pdf|docx|pptx|xlsx)$/i, "") + (/\.(txt|csv|md|json)$/i.test(safe) ? "" : ".txt"), new Blob([d.text], { type: "text/plain" })); }
+      else throw new Error("There's nothing stored to download for this document.");
+      docStatus("");
+    } catch (err) { docStatus(err?.code === "declined" ? "" : err?.code ? errMsg(err) : err?.message || "Couldn't download it.", err?.code !== "declined"); }
+  }
+  async function removeRecDoc(key) {
+    const i = key.indexOf(":"), k = key.slice(0, i), id = key.slice(i + 1); armed.delete("dd:" + key);
+    if (k === "subDocs") { const a = S.subDocs[id]?.assetId; await sdRemove(id); if (a) (await assetsCap())?.delete(a).catch(() => {}); return; }
+    if (k !== "oppDocs" || !db) return;
+    const d = S.oppDocs[id]; if (!d) return;
+    try { await db.doc("oppDocs/" + id).delete(); const next = { ...S.oppDocs }; delete next[id]; S.oppDocs = next;
+      if (d.assetId) (await assetsCap())?.delete(d.assetId).catch(() => {});
+      logChange({ kind: "decision", action: "removed a document from", targetId: d.oppId, targetName: OPPS.find((y) => y.id === d.oppId)?.title || "", changes: [{ field: "documents", label: "Document", removed: [d.name] }] }); render(); }
+    catch (err) { docStatus(errMsg(err), true); }
+  }
+  const oppDocsOf = (oid) => Object.entries(S.oppDocs).filter(([, d]) => d.oppId === oid).map(([id, d]) => ({ id, ...d })).sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)));
+  function docRow(r) {
+    const canOpen = r.assetId && !r.b64 && /^(pdf|png|jpe?g|webp|gif)$/.test(extOf(r.name));
+    const del = r.removable && db && canWrite ? (armed.has("dd:" + r.key) ? `<button class="btn-danger btn-sm" data-docdel="${esc(r.key)}">Remove</button><button class="btn-ghost btn-sm" data-disarm="dd:${esc(r.key)}">Cancel</button>` : `<button class="btn-ghost btn-sm" data-arm="dd:${esc(r.key)}" aria-label="Remove ${esc(r.name)}">Remove</button>`) : "";
+    return `<li><div class="dname"><b>${esc(r.name)}</b>${r.textOnly ? ` <span class="tag" title="The original file wasn't kept; download gives its text">text only</span>` : ""}<div class="note">${[esc(r.what || ""), esc(extOf(r.name).toUpperCase()), sizeText(r.size), r.by ? esc(names[r.by] || "a teammate") : "", r.at ? fmtDate(r.at) : ""].filter(Boolean).join(" · ")}${r.via ? ` · ${r.via}` : ""}</div></div>
+      <span class="btns">${canOpen ? `<a class="btn-ghost btn-sm" href="/_blob/${esc(r.assetId)}" target="_blank" rel="noopener">Open</a>` : ""}<button type="button" class="btn-ghost btn-sm" data-docdl="${esc(r.key)}">Download</button>${del}</span></li>`;
+  }
+  const upRow = (coll, d, what, via = "", removable = true) => ({ key: `${coll}:${d.id}`, name: d.name, what, size: d.size, by: d.uploadedBy || d.updatedBy, at: d.uploadedAt || d.updatedAt, assetId: d.assetId, b64: d.b64, textOnly: !d.assetId, removable, via });
+  function oppDocRows(o, withSubs) {
+    const rows = oppDocsOf(o.id).map((d) => upRow("oppDocs", d, "Added by the team"));
+    if (o.manual?.sourceDoc && o.manual?.excerpt) rows.push({ key: "srcdoc:" + o.id, name: o.manual.sourceDoc, what: "The notice this record was made from", textOnly: true });
+    if (o.noticeExcerpt) rows.push({ key: "notice:" + o.id, name: `${o.number || "Notice"} notice text.txt`, what: "Notice text read by the daily scan" });
+    if (withSubs) subsFor(o.id).forEach((x) => subDocsOf(x.id).forEach((d) => rows.push(upRow("subDocs", d, d.role === "draft" ? "Earlier draft" : "Supporting document", `from <a href="${subLink(x.id)}">${esc(short(x.title, 50))}</a>`, false))));
+    return rows;
+  }
+  function recDocsHtml(kind, id) {
+    let rows = [], links = [], groups = [];
+    if (kind === "opp") {
+      const o = OPPS.find((y) => y.id === id); if (!o) return "";
+      rows = oppDocRows(o, true);
+      if (safeUrl(o.url)) links.push(`<a href="${esc(o.url)}" target="_blank" rel="noopener">Official listing ↗</a>`);
+    } else {
+      const x = S.submissions[id]; if (!x) return "";
+      rows = subDocsOf(id).map((d) => upRow("subDocs", d, d.role === "draft" ? "Earlier draft" : "Supporting document"));
+      subImgs(id).forEach((d) => rows.push({ key: "subImages:" + d.id, name: d.name || "picture.png", what: "Picture", at: d.updatedAt }));
+      const ty = subTypeOf(x); if (ty) typeDocs(ty.id).forEach((d) => rows.push({ ...upRow("subTypeDocs", d, `${d.role || "Document"} for ${ty.name}`, `<a href="#subtypes">Submission types</a>`, false), textOnly: !d.assetId }));
+      const o = oppOf(x); if (o) groups.push([`From the opportunity`, oppDocRows(o, false)]);
+      if (safeUrl(x.driveUrl || "")) links.push(`<a href="${esc(x.driveUrl)}" target="_blank" rel="noopener">Google Drive folder ↗</a>`);
+    }
+    const n = rows.length + groups.reduce((t, [, r]) => t + r.length, 0), busy = DOCS.busy === kind + ":" + id;
+    return `<section class="panel docs" id="docs" data-html2canvas-ignore><div class="tbar"><h2 style="margin:0">Documents <span class="note">${n}</span></h2>
+        ${db && canWrite ? `<label class="upload${busy ? " disabled" : ""}">${busy ? "Saving…" : "+ Add documents"}<input type="file" multiple accept="${DOC_ACCEPT}" data-docadd="${kind}:${esc(id)}" hidden ${busy ? "disabled" : ""}></label>` : ""}</div>
+      <div class="job${DOCS.err ? " err" : ""}" id="docs-status" role="status">${DOCS.page === route() ? esc(DOCS.status) : ""}</div>
+      ${rows.length ? `<ul class="doclist">${rows.map(docRow).join("")}</ul>` : groups.some(([, r]) => r.length) ? "" : `<p class="empty" style="margin:6px 0">No documents yet.${db && canWrite ? " Add PDFs, Word, PowerPoint, Excel, CSV, text or pictures." : ""}</p>`}
+      ${groups.filter(([, r]) => r.length).map(([t, r]) => `<h3 class="dgroup">${esc(t)}</h3><ul class="doclist">${r.map((z) => docRow({ ...z, removable: false })).join("")}</ul>`).join("")}
+      ${links.length ? `<p class="note" style="margin:8px 0 0">${links.join(" · ")}</p>` : ""}
+      <p class="help" style="margin:8px 0 0">Everyone who can open this page can see and download these. Claude reads the text of documents added here.</p></section>`;
   }
 
   // ---------- detail ----------
@@ -2327,6 +2463,7 @@ ${noticeOf(o) ? `Notice text:\n${String(noticeOf(o)).slice(0, 20000)}` : ""}
             ${fitWhyHtml(o)}
           </div>
           ${o.warnings.length ? `<div class="warnbox">${o.warnings.map((w) => `⚠ ${esc(w)}`).join("<br>")}</div>` : ""}
+          ${recDocsHtml("opp", o.id)}
           ${cats.length || parts.length ? `<section class="panel"><h2>Team routing</h2>
             ${cats.length ? `<p class="help" style="margin-bottom:6px">Categories: ${cats.map((c) => `<span class="cat">${esc(c.name)}</span> <span class="note">(${esc(hits(o, c.keywords).join(", "))})</span>`).join(" ")}</p>
               ${watchers.length ? `<div class="people">${watchers.map((w) => personHtml(w)).join("")}</div>` : `<p class="help">No one is assigned to these categories yet.</p>`}` : ""}
@@ -5009,7 +5146,7 @@ Appendix B and rules (from ${notice ? esc(notice.name) : "the announcement"}): $
         <div class="job${HD.err ? " err" : ""}" id="hd-status" role="status">${esc(HD.status)}</div>
         ${subImportHtml(id)}</section>
       ${main}</div>
-      <div class="sbside">${subActionsHtml(id)}${versionsHtml(id)}${signoffHtml(id)}${todoPanelHtml("#sub-" + id, `Submission: ${x.trackNo ? x.trackNo + " " : ""}${short(x.title, 70)}`)}${interestHtml("sub", id)}${subDocsHtml(id)}${subPicsHtml(id)}${noticeBoxHtml(x, o, src)}<div data-html2canvas-ignore>${commentsHtml("sub:" + id, x.title)}</div></div></div>`;
+      <div class="sbside">${subActionsHtml(id)}${versionsHtml(id)}${signoffHtml(id)}${todoPanelHtml("#sub-" + id, `Submission: ${x.trackNo ? x.trackNo + " " : ""}${short(x.title, 70)}`)}${interestHtml("sub", id)}${recDocsHtml("sub", id)}${subDocsHtml(id)}${subPicsHtml(id)}${noticeBoxHtml(x, o, src)}<div data-html2canvas-ignore>${commentsHtml("sub:" + id, x.title)}</div></div></div>`;
     const back = `<div><a href="#submissions">← Submissions</a>${o ? ` · <a href="#opp-${esc(o.id)}">Opportunity</a>` : ""}${x.resubmissionOf && S.submissions[x.resubmissionOf] ? ` · ${x.versionOf ? `new version of v${verNo(S.submissions[x.resubmissionOf])}:` : "resubmission of"} <a href="${subLink(x.resubmissionOf)}">${esc(S.submissions[x.resubmissionOf].title)}</a>` : ""}</div>`;
     return `${back}<div class="head"><div><h1>${esc(x.title)}</h1><span class="sub">${esc(subKindName(x))} · ${esc(x.trackNo || "")}${esc(vTag(x, id))}${x.submittedAt ? ` · <b>submitted ${subDate(x.submittedAt)}</b>` : ""} · started ${fmtDate(x.createdAt)}${x.createdBy ? ` by ${esc(names[x.createdBy] || "a teammate")}` : ""}${x.updatedAt ? ` · last saved ${fmtDate(x.updatedAt)}` : ""}</span></div>${gatePill(gate)}</div>
       ${teamHtml}${workHtml}`;
@@ -9325,6 +9462,8 @@ ${read.clean.slice(0, 60000)}
     if (ds.substart) return startSubmission(ds.substart);
     if (ds.iarpastart) return startIarpaDraft(ds.iarpastart);
     if (ds.assessfit) return assessFit(ds.assessfit);
+    if (ds.docdl) return downloadDoc(ds.docdl);
+    if (ds.docdel) return removeRecDoc(ds.docdel);
     if (ds.iadiagram) { if (ds.iadiagram === "ask") { const a = (document.getElementById("ia-dgask")?.value || "").trim(); if (!a) return iaStatus("Describe the diagram first.", true); IA.askText = a; return iaSuggestDiagram(a); } return iaSuggestDiagram(); }
     if (ds.iaaskcancel) { IA.ask = false; return render(); }
     if (ds.iaimport) return iaImport();
@@ -9520,6 +9659,7 @@ ${read.clean.slice(0, 60000)}
     if (e.target.id === "topic-form") { const v = val("topic-in"); document.getElementById("topic-in").value = ""; addTopic(v); }
   });
   app.addEventListener("change", (e) => {
+    if (e.target.dataset?.docadd) { const v = e.target.dataset.docadd, i = v.indexOf(":"), fs = [...e.target.files]; e.target.value = ""; if (fs.length) addDocs(v.slice(0, i), v.slice(i + 1), fs); return; }
     if (dtChange(e.target) || todoChange(e.target) || picChange(e.target) || setChange(e.target) || sdChange(e.target) || mcChange(e.target) || rpChange(e.target)) return;
     if (e.target.id === "ty-kind" && STE.edit) { STE.edit.kind = e.target.value; dirty = true; return render(); }
     if (e.target.id === "ia-st" && IA.id && S.submissions[IA.id]) { const x = S.submissions[IA.id], from = x.status, to = e.target.value;
