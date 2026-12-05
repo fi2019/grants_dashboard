@@ -959,6 +959,11 @@ a.tag.pclchip { text-transform: none; letter-spacing: 0; white-space: nowrap; co
 .stagemenu .presets { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line) }
 .stagemenu .presets .btn-ghost { padding: 2px 8px; font-size: 12px }
 .board.listmode { display: block; overflow: visible }
+.herebar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 12px; margin: 0 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--info-bg) }
+.herebar.warn { background: var(--warn-bg) }
+.herebar .herewho { display: flex; flex-wrap: wrap; gap: 6px }
+.herechip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 10px; font: 600 10px/16px var(--mono, monospace); background: var(--info-bg); color: var(--info); vertical-align: middle; cursor: default }
+.herechip.warn { background: var(--warn-bg); color: var(--warn) }
 /* Work page: board columns and lists scroll inside themselves with their headings kept in view; the page still scrolls around them. */
 .board:not(.listmode) .col { max-height: calc(100vh - 90px); overflow-y: auto; padding-top: 0 }
 .board:not(.listmode) .col { overflow-x: hidden; min-width: 0; scrollbar-width: thin }
@@ -1422,7 +1427,7 @@ input.mcemail { width: 100%; min-width: 180px }
   async function saveCommentEdit(id) {
     const c = S.comments[id], text = String(document.getElementById("cm-edit")?.value || "").trim().slice(0, 4000);
     if (!c || !text || c.by !== me) return;
-    try { await db.doc("comments/" + id).set(await stamp({ ...c, text, editedAt: new Date().toISOString() })); CM.edit = null; render(); }
+    try { await db.doc("comments/" + id).update(await stamp({ text, editedAt: new Date().toISOString() })); CM.edit = null; render(); }
     catch (err) { CM.status[c.target] = errMsg(err); render(); }
   }
   async function deleteComment(id) {
@@ -2196,7 +2201,7 @@ ${String(text).slice(0, SEND_CHARS)}
           ${o.eligibility ? `<section class="panel"><h2>Eligibility (from listing)</h2><div class="longtext">${esc(o.eligibility)}</div></section>` : ""}
 
         </div>
-        <aside class="panel side" id="decision" data-id="${o.id}">
+        ${(dBase[o.id] = { stage: st, review: internal ? internal.slice(0, 10) : "", notes: d.notes || "" }, "")}<aside class="panel side" id="decision" data-id="${esc(o.id)}">
           <h2 style="margin:0">Decision</h2>
           <div class="row2"><button class="btn-go" data-decide="go" ${ro()}>Go</button><button class="btn-no" data-decide="declined" ${ro()}>No-go</button></div>
           <label for="d-stage">Stage<select id="d-stage" ${ro()}>${STAGES.map((s) => `<option value="${s}" ${s === st ? "selected" : ""}>${LABEL[s]}</option>`).join("")}</select></label>
@@ -2213,10 +2218,15 @@ ${String(text).slice(0, SEND_CHARS)}
 
   // ---------- owners (team members from the account directory) ----------
   const ownersOf = (o) => S.decisions[o.id]?.owners || [];
-  const dOwners = { id: null, list: [] };   // owners being edited on the open decision panel
+  const dOwners = { id: null, list: [], base: [] };   // owners being edited on the open decision panel; base = as the panel first showed them
+  const dBase = {};   // the decision fields as the panel last drew them, by opportunity
+  const sameList = (a, b) => (a || []).length === (b || []).length && (a || []).every((v, i) => v === b[i]);
+  // Three-way merge of a list: start from the latest saved list, take out what this person removed, add what they added.
+  const merge3 = (base, mine, now) => { const rem = new Set(base.filter((v) => !mine.includes(v))), add = mine.filter((v) => !base.includes(v)); return [...now.filter((v) => !rem.has(v)), ...add.filter((v) => !now.includes(v))]; };
   const ownerChip = (id) => `<span class="person">${avatars[id] ? `<img src="${esc(avatars[id])}" alt="">` : ""}${esc(names[id] || (id === me ? "You" : "Team member"))}${canWrite ? `<button type="button" data-ounpick="${esc(id)}" aria-label="Remove ${esc(names[id] || "owner")}">×</button>` : ""}</span>`;
   function ownerPickerHtml(o, d) {
-    if (dOwners.id !== o.id) { dOwners.id = o.id; dOwners.list = [...(d.owners || [])]; }
+    // A list this person hasn't touched follows teammates' changes as they arrive.
+    if (dOwners.id !== o.id || sameList(dOwners.list, dOwners.base)) { dOwners.id = o.id; dOwners.list = [...(d.owners || [])]; dOwners.base = [...dOwners.list]; }
     const legacy = d.owner && !(d.owners || []).length ? `<span class="help">Previously entered as text: <b>${esc(d.owner)}</b>. Pick the person below to link it to their account.</span>` : "";
     return `<div class="ownerbox"><span class="lbl">Owners</span>
       <div class="people" id="d-owners">${dOwners.list.map(ownerChip).join("") || `<span class="help">No owner yet.</span>`}</div>
@@ -2227,13 +2237,13 @@ ${String(text).slice(0, SEND_CHARS)}
     </div>`;
   }
   // ---------- teaming partners on a decision ----------
-  const dPartners = { id: null, list: [], cons: [] };
+  const dPartners = { id: null, list: [], cons: [], base: [], cbase: [] };
   const partnerLabel = (pid) => { const p = S.partners[pid]; if (!p) return "Removed partner"; const par = p.parentId && S.partners[p.parentId]; return par ? `${p.name} (${par.name})` : p.name; };
   const cchip = (cid, removable) => { const c = S.consortia[cid]; if (!c) return ""; const n = consSize(c);
     return `<span class="pchip cons" title="${esc([...(consHasForge(c) ? ["Forge Institute" + (c.lead === FORGE_ID ? " (lead)" : "")] : []), ...consMembers(c).map((pid) => partnerLabel(pid) + (c.lead === pid ? " (lead)" : ""))].join(", "))}"><b>Consortium:</b> ${esc(c.name)} <span class="note">(${n})</span>${removable && canWrite ? `<button type="button" data-cunpick="${esc(cid)}" aria-label="Remove ${esc(c.name)}">×</button>` : ""}</span>`; };
   const pchip = (pid, removable) => `<span class="pchip"><a href="#partner-${esc(pid)}">${esc(partnerLabel(pid))}</a>${removable && canWrite ? `<button type="button" data-punpick="${esc(pid)}" aria-label="Remove ${esc(partnerLabel(pid))}">×</button>` : ""}</span>`;
   function partnerPickerHtml(o, d) {
-    if (dPartners.id !== o.id) { dPartners.id = o.id; dPartners.list = [...(d.partners || [])].filter((pid) => S.partners[pid]); dPartners.cons = [...(d.consortia || [])].filter((cid) => S.consortia[cid]); }
+    if (dPartners.id !== o.id || (sameList(dPartners.list, dPartners.base) && sameList(dPartners.cons, dPartners.cbase))) { dPartners.id = o.id; dPartners.list = [...(d.partners || [])].filter((pid) => S.partners[pid]); dPartners.cons = [...(d.consortia || [])].filter((cid) => S.consortia[cid]); dPartners.base = [...dPartners.list]; dPartners.cbase = [...dPartners.cons]; }
     const sugg = partnersFor(o).filter((p) => !dPartners.list.includes(p.id)).slice(0, 6);
     return `<div class="ownerbox"><span class="lbl">Teaming partners</span>
       <div class="people" id="d-partners">${dPartnerChips()}</div>
@@ -2326,7 +2336,7 @@ ${String(text).slice(0, SEND_CHARS)}
       if (o && !perSub(o) && g !== "archived") await moveCard(o.id, g);
       const patch = await stamp({ gate: g, status: STATUS_FROM_GATE[g], ...(g === "submitted" && !x.submittedAt ? { submittedAt: new Date().toISOString().slice(0, 10) } : {}) });
       await db.doc("submissions/" + id).update(patch); S.submissions[id] = { ...S.submissions[id], ...patch };
-      logChange({ kind: "submission", action: "updated", targetId: x.oppId || null, targetName: x.title, changes: [{ field: "status", label: "Status", from: gateLabel(from), to: gateLabel(g) }] });
+      logChange({ kind: "submission", subId: id, action: "updated", targetId: x.oppId || null, targetName: x.title, changes: [{ field: "status", label: "Status", from: gateLabel(from), to: gateLabel(g) }] });
       refreshBoard();
     } catch (err) { const sub = document.querySelector(".head .sub"); if (sub) sub.textContent = errMsg(err); }
   }
@@ -2419,7 +2429,7 @@ ${String(text).slice(0, SEND_CHARS)}
     const c = document.getElementById("board-count"); if (c) c.textContent = boardCountText();
     const hw = document.getElementById("hiddenwrap"); if (hw) hw.innerHTML = hiddenNote();
     document.querySelectorAll(".pshow label").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked));
-    enhanceTables(b); stickyGroups();
+    enhanceTables(b); stickyGroups(); paintHere();
   }
   // In the list view the stage rows stick just under the column headings, so set their offset from the heading row's height.
   function stickyGroups() { document.querySelectorAll(".pipelist").forEach((t) => t.style.setProperty("--thh", (t.tHead?.offsetHeight || 34) + "px")); }
@@ -2429,11 +2439,12 @@ ${String(text).slice(0, SEND_CHARS)}
     const o = OPPS.find((x) => x.id === id);
     if (!o || !db || !canWrite || !STAGES.includes(stage) || stageOf(o) === stage) return;
     const from = stageOf(o);
-    const body = await stamp({ ...(S.decisions[id] || {}), stage });
+    const had = Boolean(S.decisions[id]), patch = await stamp({ stage }), body = { ...(S.decisions[id] || {}), ...patch };
     S.decisions = { ...S.decisions, [id]: body };   // show the move right away
     refreshBoard();
     try {
-      await db.doc("decisions/" + id).set(body);
+      // Only the stage is written, so a teammate's notes, owners or partners saved a moment ago are kept.
+      if (had) await db.doc("decisions/" + id).update(patch); else await db.doc("decisions/" + id).set(body);
       logChange({ kind: "decision", action: "moved", targetId: id, targetName: o.title, changes: [{ field: "stage", label: "Stage", from: LABEL[from], to: LABEL[stage] }] });
     } catch (err) {
       const prev = { ...S.decisions }; if (from === (o.defaultStage || "new")) delete prev[id]; else prev[id] = { ...body, stage: from };
@@ -2645,7 +2656,7 @@ ${String(text).slice(0, SEND_CHARS)}
   }
   async function togglePlanReview(id, i) {
     const x = S.sources[id]; if (!x || !db || !canWrite || !me) return;
-    const list = JSON.parse(JSON.stringify(x.strategicPlans || [])), plan = list[i]; if (!plan) return;
+    const list = JSON.parse(JSON.stringify(S.sources[id]?.strategicPlans || [])), plan = list[i]; if (!plan) return;
     plan.reviews = plan.reviews || {};
     const was = Boolean(plan.reviews[me]);
     if (was) delete plan.reviews[me]; else plan.reviews[me] = { at: new Date().toISOString() };
@@ -3212,7 +3223,7 @@ ${text}
     const focus = [...new Set([...(prev.focus || []), ...picked])].slice(0, 80);
     const body = await stamp({ ...prev, focus });
     try {
-      await db.doc("partners/" + pid).set(body);
+      await db.doc("partners/" + pid).update(await stamp({ focus }));
       const changes = diff(prev, body, { focus: "Focus areas" });
       if (changes.length) logChange({ kind: "partner", action: "updated", targetId: pid, targetName: prev.name, changes });
       const added = focus.length - (prev.focus || []).length;
@@ -3679,7 +3690,8 @@ ${String(text).slice(0, SEND_CHARS)}
       } catch (err) { staffStatus(esc(err?.soft || err?.message?.startsWith(file.name) ? err.message : aiErr(err)), true); }
     }
   }
-  async function saveStaff() {
+  async function saveStaff() { if (saveStaff.busy) return; saveStaff.busy = true; try { return await saveStaffNow(); } finally { saveStaff.busy = false; } }
+  async function saveStaffNow() {
     if (!db || !canWrite) return;
     const name = val("st-name"); if (!name) return toast("staff-toast", "Give the staff member a name.");
     const id = editing.staff, isEdit = id && id !== "new", prev = isEdit ? S.staff[id] : null;
@@ -3688,7 +3700,7 @@ ${String(text).slice(0, SEND_CHARS)}
     const body = await stamp({ name, title: val("st-title"), email: val("st-email"), phone: val("st-phone"), userId, capabilities: listOf(val("st-caps")), skills: listOf(val("st-skills")), bio: (document.getElementById("st-bio")?.value || "").trim().slice(0, 6000) });
     try {
       let sid = id;
-      if (isEdit) { await db.doc("staff/" + id).update(body); S.staff[id] = { ...S.staff[id], ...body }; } else { const ref = db.collection("staff").doc(); await ref.set(body); sid = ref.id; }
+      if (isEdit) { await db.doc("staff/" + id).update(body); S.staff[id] = { ...S.staff[id], ...body }; } else { const ref = db.collection("staff").doc(); await ref.set(body); sid = ref.id; editing.staff = sid; }   // a retry after a later failure updates this record instead of adding another
       for (const d of sform.docs) await db.collection("staffDocs").add(await stamp({ staffId: sid, name: d.name, kind: d.kind, pages: d.pages || null, size: d.size, chars: d.text.length, excerpt: d.text.slice(0, KEEP_CHARS) }));
       const changes = diff(prev, body, LABELS.staff);
       if ((prev?.userId || null) !== userId) changes.push({ field: "userId", label: "Claude account", from: prev?.userId ? names[prev.userId] || "an account" : null, to: userId ? names[userId] || "an account" : null });
@@ -3930,7 +3942,8 @@ ${String(text).slice(0, SEND_CHARS)}
       AW.draft = rows; render(); awJob(`Claude found ${rows.length} award${rows.length === 1 ? "" : "s"} in ${file.name}: ${rows.length - upd} new, ${upd} updating existing awards. All will be saved as verified.${bad ? ` ${bad} ha${bad === 1 ? "s" : "ve"} a number or name Claude couldn't spot in the text; check ${bad === 1 ? "it" : "them"} before saving.` : ""}`);
     } catch (err) { awJob(err?.message?.startsWith(file.name) || err?.message?.startsWith("The document") ? err.message : err?.code ? aiErr(err) : `${file.name} couldn't be read.`, true); }
   }
-  async function saveAwardDraft() {
+  async function saveAwardDraft() { if (saveAwardDraft.busy) return; saveAwardDraft.busy = true; try { return await saveAwardDraftNow(); } finally { saveAwardDraft.busy = false; } }
+  async function saveAwardDraftNow() {
     const rows = (AW.draft || []).filter((a, i) => document.querySelector(`input[data-awkeep="${i}"]`)?.checked);
     if (!rows.length) return awJob("Tick at least one award to save.", true);
     try {
@@ -5278,7 +5291,9 @@ ${String(s.text).slice(0, 12000)}
 >>>
 Context: ${JSON.stringify({ concept: chosenConcept(x), opportunity: subBrief(x, o).opportunity }).slice(0, 20000)}`, { modelTier: "default" });
       if (!r?.text) throw new Error("empty");
-      SB.polish[i] = { text: String(r.text).slice(0, 20000), notes: (Array.isArray(r.notes) ? r.notes : []).map((t) => String(t).slice(0, 300)).slice(0, 5) };
+      // The section may have moved while Claude worked: file the result under where it is now, by the section itself.
+      const secs = subEdit(id)?.sections || [], at = secs.indexOf(s) >= 0 ? secs.indexOf(s) : secs.findIndex((z) => z.name === s.name); if (at < 0) { SB.busy = ""; return render(); }
+      i = at; SB.polish[i] = { name: s.name, text: String(r.text).slice(0, 20000), notes: (Array.isArray(r.notes) ? r.notes : []).map((t) => String(t).slice(0, 300)).slice(0, 5) };
       SB.busy = ""; sbStatus(`Claude's polished ${s.name} is ready to compare. Accept it or keep yours.`); render();
       document.getElementById("sb-sec-" + i)?.scrollIntoView({ block: "start", behavior: "smooth" });
     } catch (err) { SB.busy = ""; sbStatus(err?.message === "empty" ? "Claude didn't return any text. Try again." : aiErr(err), true); render(); }
@@ -5335,10 +5350,14 @@ Inputs: ${JSON.stringify(subBrief(x, o)).slice(0, 30000)}`, { modelTier: "defaul
         const clean = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
         if (clean.length < 80) throw new Error(`${file.name} has no readable text (it may be scanned images).`);
         const cur = S.submissions[id].refDocs || [];
-        const doc = { name: file.name.slice(0, 200), kind, chars: clean.length, excerpt: clean.slice(0, 40000), at: new Date().toISOString(), by: me || null };
-        await sbUpdate(id, { refDocs: [...cur.filter((d) => d.name !== doc.name), doc].slice(-4) });
+        // Keep the submission record under the 256 KiB limit: the excerpt gets whatever room the rest of the record leaves.
+        const keep = cur.filter((d) => d.name !== file.name.slice(0, 200)).slice(-3);
+        const used = new Blob([JSON.stringify({ ...S.submissions[id], refDocs: keep })]).size, room = Math.min(40000, Math.floor((235000 - used) / 2));
+        if (room < 2000) throw new Error(`This submission is close to its storage limit, so ${file.name} can't be attached. Remove a reference document first.`);
+        const doc = { name: file.name.slice(0, 200), kind, chars: clean.length, excerpt: clean.slice(0, room), at: new Date().toISOString(), by: me || null };
+        await sbUpdate(id, { refDocs: [...keep, doc] });
         logChange({ kind: "submission", action: "attached a reference document to", targetId: x.oppId, targetName: x.oppTitle, changes: [{ field: "document", label: "Reference", to: `${file.name} (${kind})` }] });
-        sbStatus(`${file.name} attached. The red team now checks the draft against it.${clean.length > 40000 ? " (Only the first 40,000 characters are kept.)" : ""}`); render();
+        sbStatus(`${file.name} attached. The red team now checks the draft against it.${clean.length > doc.excerpt.length ? ` (Only the first ${doc.excerpt.length.toLocaleString()} characters are kept.)` : ""}`); render();
       } catch (err) { sbStatus(err?.message?.startsWith(file.name) || err?.message?.startsWith("The document") ? err.message : `${file.name} couldn't be read.`, true); return; }
     }
   }
@@ -5696,7 +5715,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
         ${c.outcomes?.length ? `<div><span class="stlbl">Outcomes</span><ul>${c.outcomes.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}
         ${c.whyItWins ? `<p><b>Why it wins.</b> ${esc(c.whyItWins)}</p>` : ""}
         ${c.risks?.length ? `<div><span class="stlbl">Check first</span><ul>${c.risks.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>` : ""}</article>`;
-    const secHtml = (s, i) => { const pol = SB.polish[i];
+    const secHtml = (s, i) => { const pol = SB.polish[i]?.name && SB.polish[i].name !== s.name ? null : SB.polish[i];
       return `<div class="sbsec" id="sb-sec-${i}"><div class="sbsechead">${unit === "slide" ? `<span class="tag">Slide ${i + 1}</span>` : ""}<input class="sbname" data-sbname="${i}" value="${esc(s.name)}" aria-label="${unit === "slide" ? `Slide ${i + 1} title` : "Section name"}" ${ro()}><span class="note">${words(s.text)} words</span>
           <span class="btns"><button class="btn-ghost" data-sbup="${i}" ${i ? "" : "disabled"} aria-label="Move up" ${ro()}>↑</button><button class="btn-ghost" data-sbdown="${i}" ${i < e.sections.length - 1 ? "" : "disabled"} aria-label="Move down" ${ro()}>↓</button><button class="btn-ghost" data-sbdel="${i}" aria-label="Remove section" ${ro()}>Remove</button></span></div>
         ${s.hint ? `<p class="help">${esc(s.hint)}</p>` : ""}
@@ -5775,6 +5794,7 @@ Concept being proposed: ${JSON.stringify(chosenConcept(x)).slice(0, 4000)}`, { m
     if (ds.sbdraft1 !== undefined) { guardSub(id, "draft1", i).then((ok) => ok && draftSections(id, i, true)); return true; }
     if (ds.sbdocx) { downloadDocx(id); return true; }
     if (ds.sbpolish !== undefined) { polishSection(id, i); return true; }
+    if (ds.sbaccept !== undefined && (!SB.polish[i] || (SB.polish[i].name && SB.polish[i].name !== e.sections[i]?.name))) { delete SB.polish[i]; render(); return true; }
     if (ds.sbaccept !== undefined && e.sections[i]?.locked) { const pol = SB.polish[i]; confirmModal({ title: `Replace "${e.sections[i].name}"?`, ok: "Use Claude's version", body: `<p>This section came from your uploaded draft (${esc(e.sections[i].locked)}). Claude's polished version replaces it.</p>` }).then((ok) => { const e2 = subEdit(id); if (!ok || !pol || !e2.sections[i]) return;
       e2.sections[i].text = pol.text; e2.sections[i].notes = pol.notes; e2.sections[i].locked = null; delete SB.polish[i]; SB.dirty = true; saveSubmission(id, true); render(); }); return true; }
     if (ds.sbaccept !== undefined) { e.sections[i].text = SB.polish[i].text; e.sections[i].notes = SB.polish[i].notes; delete SB.polish[i]; SB.dirty = true; saveSubmission(id, true); logChange({ kind: "submission", action: "polished", targetId: S.submissions[id].oppId, targetName: S.submissions[id].oppTitle, changes: [{ field: "draft", label: "Section polished with Claude", to: e.sections[i].name }] }); return true; }
@@ -7033,7 +7053,7 @@ ${docs.map((d) => `<<<[labelled by the team as: ${d.role}] ${d.name}\n${String(d
     const inR = (t) => t && t >= period.start && t < period.end;
     const hist = Object.values(S.history).filter((h) => inR(h.at));
     const subs = Object.entries(S.submissions).map(([id, x]) => ({ id, ...x }));
-    const histFor = (x) => hist.filter((h) => h.kind === "submission" && (h.targetName === x.title || (x.oppId && h.targetId === x.oppId)));
+    const histFor = (x) => hist.filter((h) => h.kind === "submission" && (h.subId ? h.subId === x.id : (h.targetName === x.title || (x.oppId && h.targetId === x.oppId))));
     const isSubmittedChange = (h) => (h.changes || []).some((c) => /^(status|stage)$/.test(c.field) && /submitted/i.test(String(c.to)));
     const touched = subs.filter((x) => inR(x.createdAt) || inR(x.updatedAt) || histFor(x).length);
     const submitted = subs.filter((x) => ["submitted", "awarded", "not_awarded"].includes(gateOf(x)) && (histFor(x).some(isSubmittedChange) || hist.some((h) => h.kind === "decision" && x.oppId && h.targetId === x.oppId && isSubmittedChange(h)) || (gateOf(x) === "submitted" && inR(x.updatedAt))));
@@ -8739,7 +8759,60 @@ ${read.clean.slice(0, 60000)}
     app.innerHTML = r.startsWith("opp-") ? viewDetail(r.slice(4)) : r.startsWith("sub-") ? viewSubmission(decodeURIComponent(r.slice(4))) : r.startsWith("partner-") ? viewPartnerDetail(decodeURIComponent(r.slice(8))) : (VIEWS[r] || viewDashboard)();
     if (r === "teaming") mountTeamGraph(); else tSim?.stop();
     mountTagInputs();
-    enhanceTables(); stickyGroups();
+    enhanceTables(); stickyGroups(); restoreDrafts(); paintHere(); hereRoute();
+  }
+  // Forms drawn from saved values (version feedback, the group editor, a new submission's name) keep what someone typed
+  // when a live update redraws the page. Cleared when the form closes or the page changes.
+  const DRAFT_IDS = ["vr-from", "vr-date", "vr-text", "mc-gname", "mc-gdesc", "mc-gaud", "sb-new-title"], FORMDRAFT = {};
+  function restoreDrafts() {
+    for (const k of Object.keys(FORMDRAFT)) { const el = document.getElementById(k); if (!el) { delete FORMDRAFT[k]; continue; } if (el.value !== FORMDRAFT[k]) el.value = FORMDRAFT[k]; }
+  }
+  // ---------- who else has a record open right now ----------
+  // Uses the page's live room: each open page says which record it's on and whether its viewer is typing.
+  // Nothing is stored; it disappears when they leave.
+  const HERE = { room: null, peers: [], editing: false, idle: null, sent: "" };
+  const hereKey = () => { const r = route(); return /^(opp|sub|partner)-/.test(r) ? r : ""; };
+  const hereSend = () => { if (!HERE.room) return; const at = hereKey(), msg = JSON.stringify([at, HERE.editing && Boolean(at), me]); if (msg === HERE.sent) return; HERE.sent = msg;
+    HERE.room.presence({ at: at || null, editing: HERE.editing && Boolean(at), uid: me || null }).catch(() => {}); };
+  const hereRoute = () => { if (HERE.room && hereKey() !== HERE.lastKey) { HERE.lastKey = hereKey(); HERE.editing = false; hereSend(); } };
+  function hereMark() { if (!HERE.room || !hereKey()) return; if (!HERE.editing) { HERE.editing = true; hereSend(); } clearTimeout(HERE.idle); HERE.idle = setTimeout(() => { HERE.editing = false; hereSend(); }, 60000); }
+  async function hereInit() {
+    let room = null; try { room = await window.claude?.use?.("room"); } catch {}
+    if (!room) return; HERE.room = room;
+    room.onPeers((ch) => { HERE.peers = ch.peers; const ids = ch.peers.map(peerUid).filter((u) => u && !names[u]); if (ids.length) askNames(ids); paintHere(); }, () => { HERE.room = null; HERE.peers = []; paintHere(); });
+    HERE.lastKey = hereKey(); hereSend();
+  }
+  const peerUid = (p) => p.by || (typeof p.presence?.uid === "string" ? p.presence.uid : null);
+  async function askNames(ids) { if (!user?.profiles) return; try { const ps = await user.profiles(ids); let ch = false; for (const id of ids) if (ps[id]) { names[id] = ps[id].name; avatars[id] = ps[id].avatarUrl; ch = true; } if (ch) paintHere(); } catch {} }
+  // Everyone else (not this person's own tabs) on each record, one entry per person.
+  function othersByKey() {
+    const m = new Map();
+    for (const p of HERE.peers) { if (p.kind !== "viewer" || p.isMe) continue; const at = p.presence?.at; if (typeof at !== "string" || !at) continue;
+      const who = peerUid(p) || p.peer, l = m.get(at) || new Map(), prev = l.get(who);
+      l.set(who, { name: (peerUid(p) && names[peerUid(p)]) || (p.guest ? "A guest" : "A teammate"), editing: Boolean(p.presence.editing) || Boolean(prev?.editing) }); m.set(at, l); }
+    return m;
+  }
+  const initials = (n) => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+  function paintHere() {
+    if (!app) return;
+    app.querySelectorAll(".herechip").forEach((x) => x.remove());
+    const m = othersByKey(), key = hereKey(), here = key ? [...(m.get(key)?.values() || [])] : [];
+    let bar = document.getElementById("herebar");
+    if (here.length) {
+      if (!bar) { bar = document.createElement("div"); bar.id = "herebar"; bar.setAttribute("role", "status"); app.prepend(bar); }
+      const ed = here.filter((x) => x.editing);
+      bar.className = "herebar" + (ed.length ? " warn" : "");
+      bar.innerHTML = `<span class="herewho">${here.map((x) => `<span class="person" title="${esc(x.name)}${x.editing ? " is editing" : " has this open"}">${esc(x.name)}${x.editing ? ` <span class="note">editing</span>` : ""}</span>`).join("")}</span>
+        <span class="note">${ed.length ? `${ed.length === 1 ? esc(ed[0].name) + " is" : "They are"} editing this now. Saving only changes the fields you edited, so you won't undo each other's work, but talk before you both rewrite the same text.` : `${here.length === 1 ? "Also has" : "Also have"} this open right now.`}</span>`;
+    } else if (bar) bar.remove();
+    // Everywhere a record is linked (board cards, lists, the dashboard), show who has it open.
+    for (const [k, l] of m) {
+      if (k === key) continue; const people = [...l.values()];
+      app.querySelectorAll(`a[href="#${CSS.escape(k)}"]`).forEach((a) => { if (a.closest("#herebar")) return;
+        const c = document.createElement("span"); c.className = "herechip" + (people.some((x) => x.editing) ? " warn" : "");
+        c.title = people.map((x) => `${x.name} ${x.editing ? "is editing this" : "has this open"}`).join("\n"); c.textContent = people.map((x) => initials(x.name)).join(" ");
+        c.setAttribute("aria-label", c.title); a.after(c); });
+    }
   }
   const saveFilters = () => { try { localStorage.setItem("fg-filters", JSON.stringify(ui)); } catch {} };
   const CLEAR = { q: "", min: "", agency: "", stage: "", cat: "", role: "", mech: "", owner: "", tc: "", src: "", partner: false, clean: false, closed: false, stars: "", starBasis: ui.starBasis || "mine", unrated: true, prio: "", lead: "", stype: "", fver: false };
@@ -8804,6 +8877,7 @@ ${read.clean.slice(0, 60000)}
     if (SB.dirty && SB.id && route() !== "sub-" + encodeURIComponent(SB.id) && S.submissions[SB.id]) saveSubmission(SB.id, true);
     setNav(false);
     if (route() !== "iarpa-start") NEW_SB.iaRoute = false;
+    for (const k in FORMDRAFT) delete FORMDRAFT[k];
     armed.clear(); dirty = false; CM.edit = null; STE.id = null; STE.edit = null; dOwners.id = null; dPartners.id = null; editing.profile = false; for (const k in flash) delete flash[k];
     const toForm = Boolean(editReturn?.redirect);   // opening an edit form on another page is always a step forward
     if (editReturn) { if (toForm) editReturn.redirect = false; else editReturn = null; }
@@ -8834,7 +8908,9 @@ ${read.clean.slice(0, 60000)}
     if (!db) return;
     try {
       const by = await user?.id?.();
-      await db.collection("history").add({ at: new Date().toISOString(), ...(by ? { by } : {}), ...entry });
+      // Submission entries carry the submission's id, so each version gets its own activity.
+      const r = route(), subId = entry.kind === "submission" && !entry.subId ? (r.startsWith("sub-") ? decodeURIComponent(r.slice(4)) : null) : null;
+      await db.collection("history").add({ at: new Date().toISOString(), ...(by ? { by } : {}), ...entry, ...(subId ? { subId } : {}) });
     } catch { /* the change itself was saved; a missed log entry should not block the user */ }
   }
   const LABELS = {
@@ -8850,27 +8926,36 @@ ${read.clean.slice(0, 60000)}
 
   async function saveDecision() {
     const box = document.getElementById("decision"); if (!box || !db) return;
-    const o = OPPS.find((x) => x.id === box.dataset.id);
-    const review = val("d-review");
-    const def = defaultInternal(o);
-    const body = await stamp({
-      ...(S.decisions[o.id]?.owner && !(dOwners.id === o.id && dOwners.list.length) ? { owner: S.decisions[o.id].owner } : {}),
-      ...(S.decisions[o.id]?.interest ? { interest: S.decisions[o.id].interest } : {}),
-      stage: val("d-stage"), owners: dOwners.id === o.id ? [...dOwners.list] : (S.decisions[o.id]?.owners || []),
-      partners: dPartners.id === o.id ? [...dPartners.list] : (S.decisions[o.id]?.partners || []),
-      consortia: dPartners.id === o.id ? [...dPartners.cons] : (S.decisions[o.id]?.consortia || []), notes: (document.getElementById("d-notes").value || "").slice(0, 20000),
-      // Only store a date when it differs from the 2-week default, so the default keeps tracking the deadline.
-      reviewDate: review && (!def || review !== def.slice(0, 10)) ? new Date(review + "T12:00:00Z").toISOString() : null,
-    });
+    const o = OPPS.find((x) => x.id === box.dataset.id); if (!o) return;
+    const review = val("d-review"), def = defaultInternal(o), prevRaw = S.decisions[o.id], base = dBase[o.id] || {};
+    const reviewIso = review && (!def || review !== def.slice(0, 10)) ? new Date(review + "T12:00:00Z").toISOString() : null;   // only a date that differs from the 2-week default
+    const notes = (document.getElementById("d-notes").value || "").slice(0, 20000), stage = val("d-stage");
+    // Write only what this person changed on the panel; lists merge with teammates' changes saved meanwhile.
+    const patch = {};
+    if (stage !== base.stage || !prevRaw) patch.stage = stage;
+    if (notes !== (base.notes || "")) patch.notes = notes;
+    if (review !== (base.review || "")) patch.reviewDate = reviewIso;
+    const mine = dOwners.id === o.id, mineP = dPartners.id === o.id;
+    if (mine) { const v = merge3(dOwners.base, dOwners.list, prevRaw?.owners || []); if (!sameList(v, prevRaw?.owners || [])) patch.owners = v; }
+    if (mineP) { const v = merge3(dPartners.base, dPartners.list, prevRaw?.partners || []); if (!sameList(v, prevRaw?.partners || [])) patch.partners = v;
+      const c = merge3(dPartners.cbase, dPartners.cons, prevRaw?.consortia || []); if (!sameList(c, prevRaw?.consortia || [])) patch.consortia = c; }
+    if (patch.owners?.length) patch.owner = ownerNames(patch.owners).join(", ");   // readable copy for reports
+    if (!Object.keys(patch).length) { dirty = false; return toast("d-toast", "No changes to save"); }
+    const next = { owners: [], partners: [], consortia: [], notes: "", reviewDate: null, ...(prevRaw || {}), ...patch };
+    const before = { stage: stageOf(o), owners: ownerNames(prevRaw?.owners), partners: [...(prevRaw?.consortia || []).map((c) => "Consortium: " + (S.consortia[c]?.name || c)), ...(prevRaw?.partners || []).map(partnerLabel)], notes: prevRaw?.notes || "", reviewDate: (internalOf(o) || "").slice(0, 10) || null };
+    const after = { stage: next.stage || stageOf(o), owners: ownerNames(next.owners), partners: [...next.consortia.map((c) => "Consortium: " + (S.consortia[c]?.name || c)), ...next.partners.map(partnerLabel)], notes: next.notes || "", reviewDate: (next.reviewDate || defaultInternal(o) || "").slice(0, 10) || null };
+    const changes = diff(before, after, LABELS.decision).map((c) => c.field === "stage" ? { ...c, from: LABEL[c.from] || c.from, to: LABEL[c.to] || c.to } : c);
     box.querySelectorAll("button").forEach((b) => (b.disabled = true));
     toast("d-toast", "Saving…");
-    const prevRaw = S.decisions[o.id];
-    if (body.owners.length) body.owner = ownerNames(body.owners).join(", ");   // readable copy for reports
-    const before = { stage: stageOf(o), owners: ownerNames(prevRaw?.owners), partners: [...(prevRaw?.consortia || []).map((c) => "Consortium: " + (S.consortia[c]?.name || c)), ...(prevRaw?.partners || []).map(partnerLabel)], notes: prevRaw?.notes || "", reviewDate: (internalOf(o) || "").slice(0, 10) || null };
-    const after = { stage: body.stage, owners: ownerNames(body.owners), partners: [...body.consortia.map((c) => "Consortium: " + (S.consortia[c]?.name || c)), ...body.partners.map(partnerLabel)], notes: body.notes, reviewDate: (body.reviewDate || defaultInternal(o) || "").slice(0, 10) || null };
-    const changes = diff(before, after, LABELS.decision).map((c) => c.field === "stage" ? { ...c, from: LABEL[c.from] || c.from, to: LABEL[c.to] || c.to } : c);
     try {
-      await db.doc("decisions/" + o.id).set(body); dirty = false; toast("d-toast", changes.length ? "Saved" : "No changes to save");
+      const stamped = await stamp(patch);
+      if (prevRaw) await db.doc("decisions/" + o.id).update(stamped);
+      else await db.doc("decisions/" + o.id).set(await stamp({ stage: next.stage || stage, owners: next.owners, partners: next.partners, consortia: next.consortia, notes: next.notes, reviewDate: next.reviewDate, ...(next.owner ? { owner: next.owner } : {}) }));
+      S.decisions = { ...S.decisions, [o.id]: { ...(prevRaw || {}), ...next, ...stamped } };
+      if (mine) { dOwners.list = [...next.owners]; dOwners.base = [...next.owners]; }
+      if (mineP) { dPartners.list = [...next.partners]; dPartners.base = [...next.partners]; dPartners.cons = [...next.consortia]; dPartners.cbase = [...next.consortia]; }
+      dBase[o.id] = { stage: next.stage || stage, review, notes: next.notes || "" };
+      dirty = false; toast("d-toast", changes.length ? "Saved" : "No changes to save");
       if (changes.length) logChange({ kind: "decision", action: "updated", targetId: o.id, targetName: o.title, changes });
     }
     catch (err) { toast("d-toast", errMsg(err)); }
@@ -9030,6 +9115,7 @@ ${read.clean.slice(0, 60000)}
   function redrawResults() {
     if (route() !== "opportunities") return render();
     const items = filtered(); const r = document.getElementById("results"); if (r) { r.innerHTML = resultsHtml(items); enhanceTables(r); }
+    paintHere();
     const sbx = document.getElementById("sbresults"); if (sbx) { const tmp = document.createElement("div"); tmp.innerHTML = subsResultsHtml(); sbx.replaceWith(tmp.firstElementChild); enhanceTables(document.getElementById("sbresults")); }
     const b = document.getElementById("f-sortdir"); if (b) { b.textContent = sortDir() === "asc" ? "↑ Ascending" : "↓ Descending"; b.setAttribute("aria-label", `Sort direction: ${sortDir() === "asc" ? "ascending" : "descending"}`); }
     const sel = document.getElementById("f-sort"); if (sel) sel.value = ui.sort;
@@ -9344,6 +9430,8 @@ ${read.clean.slice(0, 60000)}
   });
   let typing;
   app.addEventListener("input", (e) => {
+    if (DRAFT_IDS.includes(e.target.id)) FORMDRAFT[e.target.id] = e.target.value;
+    if (e.target.closest?.("#decision, .form, .verform, .sbnew, .mccard, #sb-start, #subpage, .hdform, textarea")) hereMark();
     if (todoInput(e.target)) return;
     if (mcInput(e.target)) return;
     const cmf = e.target.closest?.(".cmadd"); if (cmf) { CM.drafts[cmf.dataset.cmform] = e.target.value; return; }
@@ -9495,6 +9583,7 @@ ${read.clean.slice(0, 60000)}
     if (!db) { clearTimeout(timer); storeState = "offline"; softRender(); return; }
     baseCanWrite = user?.can ? user.can("data.write") !== false : true; canWrite = baseCanWrite;
     try { me = (await user?.id?.()) || null; } catch { me = null; }
+    hereInit();
     let pending = Object.keys(S).length;
     for (const coll of Object.keys(S)) {
       const q = coll === "history" ? db.collection("history").orderBy("at", "desc").limit(500) : db.collection(coll);
